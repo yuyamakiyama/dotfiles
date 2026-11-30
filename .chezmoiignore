@@ -1,3 +1,7 @@
 .zsh/configs/work.zsh
 .claude/settings.json
 README.md
+.claude/skills/release-note
+.claude/skills/release-note/**
+.claude/skills/prod-exception-triage
+.claude/skills/prod-exception-triage/**

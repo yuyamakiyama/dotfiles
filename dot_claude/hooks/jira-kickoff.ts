@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-const DEFAULT_SITE = "https://example.atlassian.net";
+const SITE = process.env.JIRA_SITE;
 const BROWSE_URL =
   /^https:\/\/[a-z0-9-]+\.atlassian\.net\/browse\/[A-Z][A-Z0-9]*-\d+\/?(?:\?\S*)?$/;
 const ISSUE_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
@@ -26,8 +26,8 @@ const readPrompt = (raw: string): string => {
 const ticketUrl = (prompt: string): string | undefined => {
   if (prompt === "" || prompt.startsWith("/")) return undefined;
   if (BROWSE_URL.test(prompt)) return prompt;
-  return ISSUE_KEY.test(prompt)
-    ? `${DEFAULT_SITE}/browse/${prompt}`
+  return SITE !== undefined && ISSUE_KEY.test(prompt)
+    ? `${SITE}/browse/${prompt}`
     : undefined;
 };
 
