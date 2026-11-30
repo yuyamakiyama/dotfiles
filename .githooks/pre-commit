@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$(dirname "$0")/banned-words.sh"
+{
+  git diff --cached --name-only --diff-filter=ACMR
+  git diff --cached -U0 --no-color --diff-filter=ACMR | grep '^+' | grep -v '^+++' || true
+} | check_banned "staged changes"

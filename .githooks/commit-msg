@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$(dirname "$0")/banned-words.sh"
+grep -v '^#' "$1" | check_banned "commit message"

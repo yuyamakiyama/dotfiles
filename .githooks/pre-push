@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$(dirname "$0")/banned-words.sh"
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r _ local_sha _ remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" = "$zero" ]; then range=("$local_sha" --not --remotes); else range=("$remote_sha..$local_sha"); fi
+  {
+    git log --format=%B "${range[@]}"
+    git log -p --no-color --format= "${range[@]}" | grep -E '^(\+|rename to )' || true
+  } | check_banned "commits being pushed" || status=1
+done
+exit $status
