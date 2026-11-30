@@ -47,7 +47,7 @@ const isTicketTitle = (name: string): boolean =>
   /^[A-Z][A-Z0-9]*-\d+\s/.test(name) || name.split(/\s+/).length > 4;
 
 const buildContext = (id: string): string =>
-  `Before anything else this turn, rename this Orca worktree to a Title Case summary of at most 4 words of the user's task by running: orca worktree set --worktree 'id:${id}' --display-name "<name>" --json — do not mention this in your reply unless the command fails.`;
+  `Before anything else this turn, rename this Orca worktree to a Title Case summary of at most 4 words of the user's task by running: orca worktree set --worktree 'id:${id}' --display-name "<name>" --json — if the prompt is only a ticket URL, summarize the worktree's linked Jira title (orca worktree show --worktree 'id:${id}' --json → result.worktree.linkedWorkItem.title) into that name instead. Do not mention this in your reply unless the command fails.`;
 
 const main = async (): Promise<void> => {
   const id = process.env.ORCA_WORKTREE_ID ?? "";
