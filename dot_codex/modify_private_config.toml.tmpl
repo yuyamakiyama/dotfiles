@@ -15,6 +15,7 @@ project_doc_fallback_filenames = ["CLAUDE.local.md", "CLAUDE.md"]
 [features]
 hooks = true
 multi_agent = true
+tui_extensions_statusline = true
 
 [projects."{{ .chezmoi.homeDir }}"]
 trust_level = "trusted"
@@ -31,6 +32,10 @@ args = ["{{ . }}"]
 
 {{ end -}}
 {{ end -}}
+[mcp_servers.codex-statusline]
+command = "python3"
+args = ["-u", "{{ .chezmoi.homeDir }}/.codex/statusline.py"]
+
 [mcp_servers.mobile]
 command = "npx"
 args = ["-y", "@mobilenext/mobile-mcp@latest"]
@@ -95,6 +100,7 @@ const config = {
     ...live.tui,
     alternate_screen: "always",
     status_line: ["model-with-reasoning", "context-remaining", "current-dir", "git-branch"],
+    status_line_provider: { server: "codex-statusline", tool: "statusline" },
   },
 }
 

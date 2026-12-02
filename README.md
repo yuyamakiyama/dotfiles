@@ -31,6 +31,8 @@ Codex renders its global instructions from the Claude instructions with Codex-sp
 
 The Codex config modifier merges the managed settings with local project trust, hook trust, and TUI state. Grafana entries use the local Claude launcher when installed.
 
+The Codex terminal footer uses the local Python 3 provider at `~/.codex/statusline.py` to display the working directory, Git changes, and Codex session usage. Restart Codex after applying changes to the provider.
+
 Machine-specific trusted project paths are not in the repo either — they render from `codexTrustedProjects` in `~/.config/chezmoi/chezmoi.toml`:
 
 ```toml
