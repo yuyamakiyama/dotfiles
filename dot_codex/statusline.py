@@ -278,12 +278,13 @@ def render(state):
         label("", thread.get("name"), "status-thread"),
     ], " | ")
 
+    rows = ([directory] if directory else [], models, usage_fields, details)
+    visible_rows = [row for row in rows if row][:3]
     children = []
-    for line in ([directory] if directory else [], models, usage_fields, details):
-        if line:
-            if children:
-                children.append("\n")
-            children.extend(line)
+    for row in visible_rows:
+        if children:
+            children.append("\n")
+        children.extend(row)
     return {"type": "text", "children": children} if children else None
 
 
