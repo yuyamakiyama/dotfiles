@@ -1,0 +1,18 @@
+{{- $plugins := list -}}
+{{- $claude := joinPath .chezmoi.homeDir ".claude" -}}
+{{- $settings := joinPath $claude "settings.json" -}}
+{{- $installed := joinPath $claude "plugins/installed_plugins.json" -}}
+{{- if and (stat $settings) (stat $installed) -}}
+{{- $entries := (include $installed | fromJson).plugins -}}
+{{- range $id, $enabled := (include $settings | fromJson).enabledPlugins -}}
+{{- if $enabled -}}
+{{- range index $entries $id -}}
+{{- if and (eq .scope "user") (hasPrefix (printf "%s/" $claude) .installPath) (or (stat (joinPath .installPath ".codex-plugin/plugin.json")) (stat (joinPath .installPath "plugin.json"))) -}}
+{{- $source := dict "source" "local" "path" (printf "./%s" (trimPrefix (printf "%s/" $.chezmoi.homeDir) .installPath)) -}}
+{{- $plugins = append $plugins (dict "name" (first (splitList "@" $id)) "source" $source) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{ dict "name" "claude-local" "plugins" $plugins | toPrettyJson }}
