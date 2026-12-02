@@ -1,19 +1,16 @@
-#!/bin/bash
-# Codex recomputes the `[hooks.state]` trust hashes per machine and writes them
-# back, so managing them here makes two machines clobber each other on every
-# apply. Emit the managed config, then pass the live Codex-owned tail through.
-set -euo pipefail
+#!/bin/sh
+exec bun run - 3<&0 <<'CODEX_CONFIG'
+import { readFileSync } from "node:fs"
 
-live=$(cat)
-
-cat <<'MANAGED'
-model = "gpt-6-astra"
-model_reasoning_effort = "high"
+const live = Bun.TOML.parse(readFileSync(3, "utf8"))
+const managed = Bun.TOML.parse(String.raw`model = "gpt-6.2-astra"
+model_reasoning_effort = "xhigh"
+model_reasoning_summary = "auto"
 model_verbosity = "low"
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
 project_doc_max_bytes = 65536
-project_doc_fallback_filenames = ["CLAUDE.md"]
+project_doc_fallback_filenames = ["CLAUDE.local.md", "CLAUDE.md"]
 
 [features]
 hooks = true
@@ -26,6 +23,14 @@ trust_level = "trusted"
 trust_level = "trusted"
 {{ end -}}
 
+{{ if stat (joinPath .chezmoi.homeDir ".claude/bin/mcp-grafana.sh") -}}
+{{ range list "dev" "prod" -}}
+[mcp_servers.grafana-{{ . }}]
+command = "{{ $.chezmoi.homeDir }}/.claude/bin/mcp-grafana.sh"
+args = ["{{ . }}"]
+
+{{ end -}}
+{{ end -}}
 [mcp_servers.mobile]
 command = "npx"
 args = ["-y", "@mobilenext/mobile-mcp@latest"]
@@ -50,12 +55,48 @@ matcher = "Edit|Write|apply_patch"
 
 [[hooks.PostToolUse.hooks]]
 type = "command"
-command = "bun ~/.codex/hooks/flag-redundant-comments.ts"
+command = "python3 ~/.codex/hooks/post-edit.py"
 timeout = 30
-statusMessage = "Checking comments"
-MANAGED
+statusMessage = "Formatting files and checking comments"
+{{ range list "conventional-commits" "quiz-gate" }}
+[[hooks.PreToolUse]]
+matcher = "^Bash$"
 
-if printf '%s\n' "$live" | grep -q '^\[hooks\.state\]'; then
-  printf '\n'
-  printf '%s\n' "$live" | sed -n '/^\[hooks\.state\]/,$p'
-fi
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "bun ~/.claude/hooks/{{ . }}.ts"
+timeout = 30
+{{ end }}
+[[hooks.SessionStart]]
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "bun ~/.claude/hooks/load-ticket-notes.ts"
+
+[[hooks.UserPromptSubmit]]
+{{ range list "orca-worktree-name" "orca-branch-name" "jira-kickoff" }}
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+{{ if eq . "jira-kickoff" -}}
+command = """JIRA_SITE="$(jq -r '.env.JIRA_SITE // empty' ~/.claude/settings.json)" bun ~/.claude/hooks/jira-kickoff.ts"""
+{{ else -}}
+command = "bun ~/.claude/hooks/{{ . }}.ts"
+{{ end -}}
+timeout = 10
+{{ end -}}`)
+
+const config = {
+  ...live,
+  ...managed,
+  features: { ...live.features, ...managed.features },
+  projects: { ...live.projects, ...managed.projects },
+  mcp_servers: { ...live.mcp_servers, ...managed.mcp_servers },
+  hooks: { ...live.hooks, ...managed.hooks },
+  tui: {
+    ...live.tui,
+    alternate_screen: "always",
+    status_line: ["model-with-reasoning", "context-remaining", "current-dir", "git-branch"],
+  },
+}
+
+process.stdout.write(Bun.TOML.stringify(config))
+CODEX_CONFIG

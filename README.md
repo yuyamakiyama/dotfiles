@@ -27,16 +27,9 @@ Claude Code and Codex keep tool-specific entry points separate:
 - Claude Code: `~/.claude/CLAUDE.md`, `~/.claude/settings.base.json`
 - Codex: `~/.codex/AGENTS.md`, `~/.codex/config.toml`
 
-Shared hooks and skills are canonical under `~/.claude`. The matching `~/.codex` paths are symlinks managed by chezmoi, so update the Claude copy only:
+Codex renders its global instructions from the Claude instructions with Codex-specific tool and model guidance. Personal skills link to their Claude copies. Codex reuses the Claude command hooks and translates Codex patch events for formatting and comment checks.
 
-- `hooks/block-japanese-commit.ts`
-- `hooks/flag-redundant-comments.ts`
-- `skills/chezmoi/`
-- `skills/nvim/`
-- `skills/pr-status/`
-- `skills/humanizer/`
-
-`~/.codex/config.toml` comes from a `modify_` script (source: `dot_codex/modify_private_config.toml.tmpl`) rather than a plain template. Codex recomputes the `[hooks.state]` hook-trust hashes per machine and rewrites them on launch, so tracking them would make each machine overwrite the other's values on every `chezmoi apply`. The script emits the managed config, then passes the live file's Codex-owned tail (`[hooks.state]` onward, including the `[tui.*]` counters) through untouched.
+The Codex config modifier merges the managed settings with local project trust, hook trust, and TUI state. Grafana entries use the local Claude launcher when installed.
 
 Machine-specific trusted project paths are not in the repo either — they render from `codexTrustedProjects` in `~/.config/chezmoi/chezmoi.toml`:
 

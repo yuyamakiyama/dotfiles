@@ -5,3 +5,9 @@ README.md
 .claude/skills/release-note/**
 .claude/skills/prod-exception-triage
 .claude/skills/prod-exception-triage/**
+
+{{ range list "prod-exception-triage" "release-note" -}}
+{{ if not (stat (joinPath $.chezmoi.homeDir ".claude/skills" . "SKILL.md")) -}}
+.codex/skills/{{ . }}
+{{ end -}}
+{{ end -}}
