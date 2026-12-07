@@ -3,7 +3,7 @@ exec bun run - 3<&0 <<'CODEX_CONFIG'
 import { readFileSync } from "node:fs"
 
 const live = Bun.TOML.parse(readFileSync(3, "utf8"))
-const managed = Bun.TOML.parse(String.raw`model = "gpt-6.2-astra"
+const managed = Bun.TOML.parse(String.raw`model = "gpt-6.2-sol"
 model_reasoning_effort = "xhigh"
 model_reasoning_summary = "auto"
 model_verbosity = "low"
