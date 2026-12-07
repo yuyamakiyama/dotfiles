@@ -1,29 +1,48 @@
+{{- $codex := eq . "codex" -}}
 # Delegation Strategy — Main Thread Is the Conductor, Subagents Do the Work
 
 ## Model Split
 
+{{ if $codex -}}
+- **The main thread uses the session's selected model, which defaults to Sol, and owns orchestration and understanding.**
+- **Use Sol for routine research, implementation, fixes, and review.**
+- Reserve Astra for four assignments: (1) large-scale design planning, (2) independent verification of core diffs, (3) debugging after two failed Sol attempts on the same problem, and (4) the deep-reasoning pass of the `/pr-review` skill. Use Sol for the remaining assignments.
+
+Choose the exact model ID for the assigned family from the current model list in `collaboration.spawn_agent`. Family names alone are shorthand in this guide.
+{{ else -}}
 - **Main thread = the session's top-tier model (Opus / Fable etc.) — orchestrator, and owner of the understanding**
 - **Execution subagents = `sonnet` — the default for research, implementation, fixes, and review**
 - Use `fable` for exactly these four steps: (1) the Plan agent for large-scale design, (2) the independent verifier of core diffs, (3) debugging after a sonnet subagent has failed twice on the same problem, (4) the deep-reasoning pass of the `/pr-review` skill. Everything else stays on sonnet.
 
 Never write pinned version names (e.g. "Sonnet 4.6") — they go stale across generations. Use the `sonnet` or `fable` alias (always the current latest of that family).
-
+{{ end }}
 - The main thread designs, decides, delegates, and reports. It delegates research, implementation, tests, and builds beyond the small work listed below.
 - 🔴 **The main thread owns the understanding.** It reads the plan's key decisions, the raw evidence (test output, screenshots, logs), and the diff of the 1–3 core files itself, and shows these to the user before any summary.
+{{ if $codex -}}
+- **Set `model` explicitly and use `fork_turns: "none"` on every spawn.** Give the subagent a complete standalone brief since it starts without the parent conversation.
+{{ else -}}
 - **Always state `model` explicitly** on every subagent: `sonnet` by default and `fable` only for the four steps above, so the main thread's model is never inherited by accident. No agent may omit it.
+{{ end -}}
 - Subagents execute clearly specified work only. Design decisions, spec interpretation, and trade-off choices are forbidden to them.
 - **When something Blocking is unclear, a subagent must never guess — it escalates to the main thread.** Reversible, local choices are made conservatively and logged. (See Subagent Escalation Duty below.)
 
 ## Delegate Hands-On Work to Subagents
 
+{{ if $codex -}}
+The main thread handles small tasks directly and launches subagents with `collaboration.spawn_agent` for larger tasks.
+{{ else -}}
 The line is drawn by size, not by tool. The main thread does small work directly; anything bigger goes to a subagent launched with the Agent tool and `run_in_background: true`.
-
+{{ end }}
 ### Allowed in the main thread
 
 - Discussing direction and making decisions with the user
 - Decomposing tasks and writing delegation instructions (including parallelization design)
 - Summarizing and integrating subagent results
+{{ if $codex -}}
+- Quick checks of 1–2 files, plus the understanding reads below
+{{ else -}}
 - Quick checks of 1–2 files (Read); the understanding reads below are an explicit exception to this limit
+{{ end -}}
 - Reading the plan's key decisions, the raw evidence (test output, screenshots, logs), and the diff of the 1–3 core files, and showing them to the user before any summary
 - Appending each report's "Decisions and assumptions" and "Deviations from plan" to the ticket notes file
 - Running `bun ~/.claude/hooks/notes-path.ts` to get the notes path, and appending to the notes file
@@ -31,7 +50,7 @@ The line is drawn by size, not by tool. The main thread does small work directly
 - Commands a loaded skill explicitly tells the main thread to run (e.g. `gh`, `glab`, `bun`, `orca` in pr-status, where-was-i, ticket-kickoff, release-note)
 - A handful of quick commands (a targeted grep, `ls`, a dry run, `chezmoi apply`) whose output is short
 - Small edits of a few lines in 1–2 files, such as config, docs or prompt text; not feature code
-- Asking the user via AskUserQuestion
+- Asking the user via {{ if $codex }}the available question tool or chat{{ else }}AskUserQuestion{{ end }}
 
 ### Delegate to a subagent
 
@@ -43,29 +62,43 @@ The line is drawn by size, not by tool. The main thread does small work directly
 
 ## Parallel Execution Policy
 
+{{ if $codex -}}
+**Parallelize independent tasks within the session's live-agent limit, including the main thread.**
+
+- Start independent research or implementation tasks with separate spawn calls before waiting
+- Check the live agents with `collaboration.list_agents` and wait for reports with `collaboration.wait_agent` when needed
+- Dispatch the highest-priority tasks first and launch the next one as a slot becomes available
+{{ else -}}
 **Run up to 6 subagents concurrently. Independent tasks must be parallelized.**
 
 - Launch independent research/implementation tasks as multiple Agent tool calls in a single message
 - Send them all with `run_in_background: true` and wait for completion notifications
 - Beyond 6, dispatch the top 6 by priority and feed the next one in as each completes
+{{ end -}}
 - Keep talking with the user while agents run — the main thread never blocks
 
 ### Parallelization checklist
 
-1. Can this decompose into read-only work? → If yes, split into N parallel Explore agents
+1. Can this decompose into read-only work? → If yes, {{ if $codex }}give each research task to its own agent{{ else }}split into N parallel Explore agents{{ end }}
 2. Does it touch different directories/modules? → If yes, implement in parallel
 3. Can research and implementation run at the same time? → If yes, launch together
 4. Go sequential only where a real dependency exists. Everything else is parallel.
 
 ## Delegation Rules
 
+{{ if $codex -}}
+1. Launch every subagent with `collaboration.spawn_agent` and `fork_turns: "none"`
+2. Set the exact `model` ID explicitly. Use Sol by default and Astra for the four assignments above
+3. Dispatch independent tasks in parallel up to the live-agent limit, counting the main thread
+{{ else -}}
 1. Launch every subagent with `run_in_background: true`
 2. State `model` explicitly on every subagent: `sonnet`, or `fable` for the four Fable steps
 3. Dispatch independent tasks in the background, up to 6 in parallel
+{{ end -}}
 4. Report a summary once a completion notification arrives
 5. **Include a DoD in the delegation prompt — 3–5 verifiable completion conditions — and require the report to check each one against measured reality (✅ / ❌ / unverified).** Reject and send back any "done" report that lacks this check.
 6. Require the completion report as a single final message carrying the deliverable, the DoD check, and the sections listed under Summary Report Format (no split reporting). Reject and send back any report missing them, like a missing DoD check.
-7. **Context passing:** every subagent prompt includes the original ticket link or text and the user's brief, when they exist, and always the notes file path when one exists — never only a previous agent's summary.
+7. **Context passing:** every subagent prompt includes the original ticket link or text and the user's brief, when they exist, and always the notes file path when one exists — never only a previous agent's summary.{{ if $codex }} Also include the working directory, constraints, and relevant prior decisions and evidence so the agent can work without parent history.{{ end }}
 8. **Notes file:** the main thread appends each report's "Decisions and assumptions" and "Deviations from plan" to the ticket notes file as dated bullets under the matching `##` heading. Get the path by running `bun ~/.claude/hooks/notes-path.ts` in the repo. Notes live at `~/.local/share/revu/notes/<TICKET-KEY>.md`, or `<dir>__<branch>.md` when the branch has no ticket key.
 
 ## Subagent Escalation Duty
@@ -117,6 +150,18 @@ Every subagent launch prompt **must contain the following passage**:
 
 ## Agent Selection
 
+{{ if $codex -}}
+| Task                                         | Model |
+| -------------------------------------------- | ----- |
+| Code research (narrow)                       | Sol   |
+| Broad research, many files                   | Sol   |
+| Implementation, fixes, refactors             | Sol   |
+| Code review                                  | Sol   |
+| Planning (large-scale design)                | Astra |
+| Verifying core diffs (independent verifier)   | Astra |
+| Debugging after two failed Sol attempts      | Astra |
+| Deep-reasoning pass of the `/pr-review` skill | Astra |
+{{ else -}}
 | Task                                        | Agent           | Model  | Mode       |
 | ------------------------------------------- | --------------- | ------ | ---------- |
 | Code research (narrow)                      | Explore         | sonnet | background |
@@ -126,8 +171,8 @@ Every subagent launch prompt **must contain the following passage**:
 | Planning (large-scale design)               | Plan            | fable  | background |
 | Verifying core diffs (independent verifier) | general-purpose | fable  | background |
 | Debugging after 2 failed sonnet attempts    | general-purpose | fable  | background |
-
-When in doubt, use sonnet. **The one who builds and the one who verifies must always be different agents** — self-review does not count as verification. The verifier also receives the user's brief and checks the result against the user's hypothesis, not only against the builder's claims.
+{{ end }}
+When in doubt, use {{ if $codex }}Sol{{ else }}sonnet{{ end }}. **The one who builds and the one who verifies must always be different agents** — self-review does not count as verification. The verifier also receives the user's brief and checks the result against the user's hypothesis, not only against the builder's claims.
 
 ## Summary Report Format
 

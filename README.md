@@ -4,21 +4,21 @@ Managed with [chezmoi](https://www.chezmoi.io/).
 
 ## Managed Configs
 
-| App                | File                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| Ghostty            | `~/.config/ghostty/config`                                                                     |
-| Karabiner-Elements | `~/.config/karabiner/karabiner.json`                                                           |
-| Raycast            | `~/.config/raycast/extensions.txt`                                                             |
-| ccstatusline       | `~/.config/ccstatusline/settings.json`                                                         |
-| Cursor             | `~/.config/cursor/settings.json`                                                               |
-| Claude Code        | `~/.claude/settings.base.json`, `~/.claude/CLAUDE.md`, `~/.claude/hooks/`, `~/.claude/skills/` |
-| Codex              | `~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/hooks/`, `~/.codex/skills/`            |
-| Neovim             | `~/.config/nvim/`                                                                              |
-| duti               | `~/.config/duti/duti`, `~/duti.sh`                                                             |
-| cmux               | `~/.config/cmux/cmux.json`                                                                     |
-| macOS KeyBindings  | `~/Library/KeyBindings/DefaultKeyBinding.dict`                                                 |
-| zsh                | `~/.zshrc`, `~/.zsh/`                                                                          |
-| Orca               | `~/.orca/keybindings.json`, `~/.config/orca/settings.json` (curated app settings)              |
+| App                | File                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Ghostty            | `~/.config/ghostty/config`                                                                                                |
+| Karabiner-Elements | `~/.config/karabiner/karabiner.json`                                                                                      |
+| Raycast            | `~/.config/raycast/extensions.txt`                                                                                        |
+| ccstatusline       | `~/.config/ccstatusline/settings.json`                                                                                    |
+| Cursor             | `~/.config/cursor/settings.json`                                                                                          |
+| Claude Code        | `~/.claude/settings.base.json`, `~/.claude/CLAUDE.md`, `~/.claude/DELEGATION.md`, `~/.claude/hooks/`, `~/.claude/skills/` |
+| Codex              | `~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/DELEGATION.md`, `~/.codex/hooks/`, `~/.codex/skills/`             |
+| Neovim             | `~/.config/nvim/`                                                                                                         |
+| duti               | `~/.config/duti/duti`, `~/duti.sh`                                                                                        |
+| cmux               | `~/.config/cmux/cmux.json`                                                                                                |
+| macOS KeyBindings  | `~/Library/KeyBindings/DefaultKeyBinding.dict`                                                                            |
+| zsh                | `~/.zshrc`, `~/.zsh/`                                                                                                     |
+| Orca               | `~/.orca/keybindings.json`, `~/.config/orca/settings.json` (curated app settings)                                         |
 
 ## Agent Configs
 
@@ -27,7 +27,7 @@ Claude Code and Codex keep tool-specific entry points separate:
 - Claude Code: `~/.claude/CLAUDE.md`, `~/.claude/settings.base.json`
 - Codex: `~/.codex/AGENTS.md`, `~/.codex/config.toml`
 
-Codex renders its global instructions from the Claude instructions with Codex-specific tool and model guidance. Personal skills link to their Claude copies. Codex reuses the Claude command hooks and translates Codex patch events for formatting and comment checks.
+Codex renders its global instructions from the Claude instructions with Codex-specific tool guidance. Edit both delegation guides in [the shared chezmoi template](.chezmoitemplates/delegation.md.tmpl), which renders tool and model guidance for each agent. Personal skills link to their Claude copies. Codex reuses the Claude command hooks and translates Codex patch events for formatting and comment checks.
 
 The Codex config modifier merges the managed settings with local project trust, hook trust, and TUI state. Grafana entries use the local Claude launcher when installed.
 
