@@ -5,17 +5,39 @@ description: Use when asked to split a ticket into many parallel MRs/PRs, set up
 
 # loop-orchestrate
 
-Scaffolds `$LOOP_DIR` from `template/` and runs it via `loop`. Default `$LOOP_DIR`: `~/.claude/loops/<slug>`, overridable.
+Scaffolds `$LOOP_DIR` from `template/` and coordinates Orca workers from Claude Code or Codex. Both use `~/.claude/loops/<slug>` by default. The user can override it.
+
+```text
+Setup → Orca run → Serial procedure or parallel ticks → Draft MRs/PRs
+```
 
 ## Steps
 
-1. AskUserQuestion until clear (fewer than 4 independent slices: Serial mode, no INSTRUCTIONS, no `/loop`): ticket, slug, repo id, base branch, host (`gitlab`|`github`), maxRunning, branch pattern, commit type, build/verify command, LOC cap, models.
-2. `cp -R ~/.claude/skills/loop-orchestrate/template $LOOP_DIR`.
-3. Fill placeholders: `sed` for INSTRUCTIONS.md, `jq --arg` into state.json (`maxRunning`, `locCap` via jq).
+1. Use the current session's question tool or chat to settle the ticket, slug, repo id, base branch, host (`gitlab` | `github`), maxRunning, branch pattern, commit type, build/verify command, LOC cap, and models. On Codex, ask on every new run whether Claude or Codex should build and review. Use one worker agent for the run, including serial mode. Use serial mode for fewer than four independent slices.
+2. For a new run, copy the serial files listed below or scaffold the parallel template with `cp -R ~/.claude/skills/loop-orchestrate/template "$LOOP_DIR"`.
+3. Fill the placeholders in `INSTRUCTIONS.md` for parallel mode and in `state.json` for both modes. Set `config.agent` and `config.models` using Worker selection below. Use `jq` for the JSON values, including the numeric `maxRunning` and `locCap`.
 4. `mv specs/_context.example.md specs/_context.md`; write it with the user. Write one `specs/<slice>.md` per slice from `_slice.example.md`, then delete the example.
 5. Add each slice to `state.json` `slices[]`: `{id, branch, status:"queued", wave, after?, model?, reviewModel?, review?}`.
-6. `orca orchestration run-create --objective "<ticket>" --json`; read `runId` from the JSON output (verify on first run) and store it.
-7. Start: `/loop Follow $LOOP_DIR/INSTRUCTIONS.md for one tick.` (dynamic mode; substitute the real path).
+6. Run `orca orchestration run-current --json` before creating a run. If another run is still active in this coordinator, use a separate Orca session so its default inbox stays bound. Run `orca orchestration run-create --objective "<ticket>" --json` and store the returned `runId` in `state.json`. To resume, skip setup and continue from the saved directory and ID.
+7. Start the driver for the current session and mode.
+
+## Start the driver
+
+| Mode | Start |
+| --- | --- |
+| Serial, either session | Follow `SERIAL.md` in the same session. |
+| Parallel, Claude Code | Start `/loop Follow <absolute loop dir>/INSTRUCTIONS.md for one tick.` in dynamic mode. |
+| Parallel, Codex | Start Goal mode when the current session exposes `create_goal`, then follow `INSTRUCTIONS.md` for the first tick and continue in the same session. |
+
+For Codex, the user's preference is to start Goal mode automatically when available. Use `get_goal` if available before creating a goal. Reuse an active goal for this run. Preserve any unrelated goal and use the in-session driver if the goal slot is occupied. A paused goal for this run resumes through the user's Goal mode controls.
+
+Use this objective with the actual absolute path:
+
+```text
+Coordinate the Orca run in <absolute loop dir>/INSTRUCTIONS.md until every slice meets its terminal criteria and no reclaimable workers remain. Follow the Codex wait procedure and report the final slice table.
+```
+
+If `create_goal` is unavailable, run the same Codex tick procedure in the current session. In an interactive Codex CLI, the user can also enter `/goal <objective>` in the same session.
 
 ## Placeholders
 
@@ -34,19 +56,25 @@ Scaffolds `$LOOP_DIR` from `template/` and runs it via `loop`. Default `$LOOP_DI
 | `{{BUILD_CMD}}` | state.json | build/verify command |
 | `{{PR_CREATE}}` | specs/_contract.md | filled by start-slice.sh per host |
 
-## Model selection
+## Worker selection
 
-`config.models` = `{builder, reviewer, heavy}`, `agent` = `claude`. Per slice `model` / `reviewModel`: a model id or alias `heavy` / `builder` / `reviewer` (via `config.models`). No haiku.
+Store the chosen Orca agent ID (`claude` or `codex`) in `config.agent`. Claude Code defaults to Claude workers. The coordinator and workers can use different agents. Confirm availability with `orca agent installed --worktree current --json` as needed.
+
+`config.models` holds the `builder`, `reviewer`, and `heavy` roles. Per-slice `model` and `reviewModel` resolve either to one of these roles or to a model ID for the selected agent.
+
+For Codex workers, use supported Codex model IDs from `orca agent models --worktree current --agent codex --json`. Set a role to `null` to use Orca's default for that role. Set an explicit `heavy` model when using heavy routing. Replace any Claude model IDs in both the role defaults and slice overrides.
+
+For Claude workers, use these defaults and keep Haiku out of the rotation.
 
 | Work | Model |
 | --- | --- |
 | Build / implementation of every slice, whatever its size | sonnet |
 | Re-dispatch of a slice after a sonnet builder failed twice on the same problem (debugging) | heavy (fable) |
 | Review of a slice | sonnet |
-| Independent verification of a core diff (`reviewModel: heavy`) | heavy (fable) |
+| Independent verification of a core diff (`review: worker`, `reviewModel: heavy`) | heavy (fable) |
 | Follow-up `-fuN` slices | same as parent |
 
-Reviewer is heavy when `reviewModel` resolves to `models.heavy` or the resolved builder model equals `models.heavy`. Resolved models are written to `resolvedModel` / `resolvedReviewModel`.
+An explicit `reviewModel` selects the review worker's model. With no override, a heavy builder gets a heavy reviewer and other builders get the reviewer default. The scripts record `resolvedModel` and `resolvedReviewModel`.
 
 ## Review
 
@@ -54,7 +82,7 @@ Reviewer is heavy when `reviewModel` resolves to `models.heavy` or the resolved 
 
 ## Serial mode
 
-One worker, one worktree, all slices in order. Copy only `state.json`, `specs/`, `reviews/`, `SERIAL.md`, `start-serial.sh`, `start-slice.sh`, `start-review.sh` to `$LOOP_DIR` (no INSTRUCTIONS.md, no `/loop`). Run `start-serial.sh`, then follow `SERIAL.md`. Reviews and fixes always use `--fresh`.
+One worker, one worktree, all slices in order. Copy only `state.json`, `specs/`, `reviews/`, `SERIAL.md`, `start-serial.sh`, `start-slice.sh`, and `start-review.sh` to `$LOOP_DIR`. Reviews and fixes always use `--fresh`.
 
 ## Flow
 

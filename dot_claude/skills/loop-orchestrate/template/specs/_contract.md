@@ -10,7 +10,7 @@ You are a builder worker for one slice. The slice spec, ticket context and run p
 4. **Commit** on the current branch with a Conventional Commit using the commit type from Run parameters and the ticket id. Stage explicit paths only (never `git add -A` / `git add .`). Never force push. Never amend published commits.
 5. **Push** (`git push -u origin HEAD`) and create a **Draft** change request:
    `{{PR_CREATE}}`
-   The body contains: a one-paragraph summary, the scope statement, a table `Item | Before | After` for every change, the LOC count, a link to the ticket, and the trailer `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+   Include a one-paragraph summary, the scope statement, a table `Item | Before | After` for every change, the LOC count, a link to the ticket, and the trailer for the agent doing the work. Claude Code workers use `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Codex workers use `🤖 Generated with [Codex](https://openai.com/codex/)`.
 6. **Report** with `worker_done` (see your preamble). The summary contains the change request URL, the LOC, the DoD table, the list of dropped or deferred rows, Decisions and assumptions, Deviations from plan, and What the checks don't prove.
 
 If the diff would exceed the LOC cap by more than 10%, stop at a natural boundary, ship what fits, and list the untouched rows in the report so the orchestrator can queue a follow-up slice.
