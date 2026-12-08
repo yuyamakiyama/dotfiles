@@ -8,8 +8,23 @@ description: Use when asked to split a ticket into many parallel MRs/PRs, set up
 Scaffolds `$LOOP_DIR` from `template/` and coordinates Orca workers from Claude Code or Codex. Both use `~/.claude/loops/<slug>` by default. The user can override it.
 
 ```text
-Setup → Orca run → Serial procedure or parallel ticks → Draft MRs/PRs
+Choose orchestrator model → Setup → Orca run → Serial or parallel → Draft MRs/PRs
 ```
+
+## Orchestrator model
+
+For each new run, ask which model should coordinate it before planning slices or creating an Orca run. Offer keeping the current model or selecting one for the session's agent (`claude` or `codex`). Use exact IDs from `orca agent models --worktree current --agent <agent> --json`. Use any orchestrator model the user already selected. For an existing run, skip model selection and resume from its saved directory and ID.
+
+- **Keep the current model.** Continue at Steps in this session.
+- **Select another model.** Use a supported in-session model control when you can confirm the model changed. Otherwise launch a new coordinator in the same Orca workspace, using the current session's agent and the chosen model.
+
+```sh
+orca agent launch --worktree current --agent "$coordinator_agent" --model "$coordinator_model" --prompt "$coordinator_brief" --json
+```
+
+Pass a brief that gives the new session the original request, any confirmed ticket or run decisions, and the paths or links it needs. Include the selected model and tell the new coordinator to read this skill and continue directly at Steps. The new session owns setup, Orca run creation, and the driver.
+
+When the launch receipt reports `prompt.outcome` as `journaled` or `handed-to-terminal`, report the new coordinator handle and selected model. The current session ends its part there. If the reply is lost, replay the exact launch from the same directory and host with `--retry-launch <operationId>`, keeping the same ID on retries. If the ID is absent, unknown, or expired, inspect the workspace for the original coordinator before deciding whether another launch is needed.
 
 ## Steps
 
