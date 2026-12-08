@@ -5,7 +5,12 @@ description: Use when asked to split a ticket into many parallel MRs/PRs, set up
 
 # loop-orchestrate
 
-Scaffolds `$LOOP_DIR` from `template/` and coordinates Orca workers from Claude Code or Codex. Both use `~/.claude/loops/<slug>` by default. The user can override it.
+For a new run, set `$LOOP_DIR` from the app where the user invoked this skill. A directory supplied by the user takes precedence.
+
+| Calling app | Default `$LOOP_DIR`      |
+| ----------- | ------------------------ |
+| Codex       | `~/.codex/loops/<slug>`  |
+| Claude Code | `~/.claude/loops/<slug>` |
 
 ```text
 Choose orchestrator model → Setup → Orca run → Serial or parallel → Draft MRs/PRs
@@ -13,7 +18,7 @@ Choose orchestrator model → Setup → Orca run → Serial or parallel → Draf
 
 ## Orchestrator model
 
-For each new run, ask which model should coordinate it before planning slices or creating an Orca run. Offer keeping the current model or selecting one for the session's agent (`claude` or `codex`). Use exact IDs from `orca agent models --worktree current --agent <agent> --json`. Use any orchestrator model the user already selected. For an existing run, skip model selection and resume from its saved directory and ID.
+For each new run, ask which model should coordinate it before planning slices or creating an Orca run. Offer keeping the current model or selecting one for the session's agent (`claude` or `codex`). Use exact IDs from `orca agent models --worktree current --agent <agent> --json`. Use any orchestrator model the user already selected. For an existing run, skip model selection and resume from its saved directory and ID. When resuming by slug alone, look for its `state.json` in both default roots. If both contain a run with that slug, use the run ID to disambiguate or ask the user.
 
 - **Keep the current model.** Continue at Steps in this session.
 - **Select another model.** Use a supported in-session model control when you can confirm the model changed. Otherwise launch a new coordinator in the same Orca workspace, using the current session's agent and the chosen model.
@@ -22,14 +27,14 @@ For each new run, ask which model should coordinate it before planning slices or
 orca agent launch --worktree current --agent "$coordinator_agent" --model "$coordinator_model" --prompt "$coordinator_brief" --json
 ```
 
-Pass a brief that gives the new session the original request, any confirmed ticket or run decisions, and the paths or links it needs. Include the selected model and tell the new coordinator to read this skill and continue directly at Steps. The new session owns setup, Orca run creation, and the driver.
+Pass a brief that gives the new session the original request, the calling app, any directory override, any confirmed ticket or run decisions, and the paths or links it needs. Include the selected model and tell the new coordinator to read this skill and continue directly at Steps. The new session owns setup, Orca run creation, and the driver.
 
 When the launch receipt reports `prompt.outcome` as `journaled` or `handed-to-terminal`, report the new coordinator handle and selected model. The current session ends its part there. If the reply is lost, replay the exact launch from the same directory and host with `--retry-launch <operationId>`, keeping the same ID on retries. If the ID is absent, unknown, or expired, inspect the workspace for the original coordinator before deciding whether another launch is needed.
 
 ## Steps
 
 1. Use the current session's question tool or chat to settle the ticket, slug, repo id, base branch, host (`gitlab` | `github`), maxRunning, branch pattern, commit type, build/verify command, LOC cap, and models. On Codex, ask on every new run whether Claude or Codex should build and review. Use one worker agent for the run, including serial mode. Use serial mode for fewer than four independent slices.
-2. For a new run, copy the serial files listed below or scaffold the parallel template with `cp -R ~/.claude/skills/loop-orchestrate/template "$LOOP_DIR"`.
+2. For a new run, create the parent of `$LOOP_DIR` if needed and use a fresh run directory. Set `$SKILL_DIR` to the directory containing this `SKILL.md`. Copy the serial files listed below from `$SKILL_DIR/template/`, or scaffold the parallel template with `cp -R "$SKILL_DIR/template" "$LOOP_DIR"` while the destination is absent.
 3. Fill the placeholders in `INSTRUCTIONS.md` for parallel mode and in `state.json` for both modes. Set `config.agent` and `config.models` using Worker selection below. Use `jq` for the JSON values, including the numeric `maxRunning` and `locCap`.
 4. `mv specs/_context.example.md specs/_context.md`; write it with the user. Write one `specs/<slice>.md` per slice from `_slice.example.md`, then delete the example.
 5. Add each slice to `state.json` `slices[]`: `{id, branch, status:"queued", wave, after?, model?, reviewModel?, review?}`.
