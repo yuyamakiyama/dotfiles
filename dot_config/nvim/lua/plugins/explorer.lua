@@ -25,7 +25,7 @@ return {
         sources = {
           explorer = {
             hidden = true,
-            matcher = { fuzzy = true },
+            matcher = { fuzzy = true, ignorecase = true, smartcase = false },
             layout = { layout = { width = 45, min_width = 45 } },
             format = function(item, picker)
               local ret = {} ---@type snacks.picker.Highlight[]
@@ -60,6 +60,7 @@ return {
           },
           files = {
             hidden = true,
+            matcher = { ignorecase = true, smartcase = false },
           },
         },
       },
