@@ -33,7 +33,7 @@ export const typedText = (prompt: string): string =>
   prompt
     .replace(/\r\n/g, "\n")
     .replace(/\u00a0/g, " ")
-    .replace(/^[\t ]*<pasted_content id="[^"\n]*">[^\n]*\n?(?:[\s\S]*?^[\t ]*<\/pasted_content(?: id="[^"\n]*")?>[^\n]*|[\s\S]*)/gm, "")
+    .replace(/<pasted_content\b(?:[\t ]+id="([^"\n]*)"[\t ]*>(?:(?!<\/?pasted_content\b)[\s\S])*<\/pasted_content(?:[\t ]+id="\1")?[\t ]*>|[\s\S]*)/g, " ")
     .replace(/^[\t ]*(`{3,}|~{3,})[^\n]*\n?(?:[\s\S]*?^[\t ]*\1[`~]*[\t ]*$|[\s\S]*)/gm, "")
     .replace(/\[(?:Pasted text|Pasted image|Pasted Content|Image)[^\]]*\]/g, "")
     .split("\n")
@@ -77,7 +77,8 @@ const secretPatterns = [
   /\bAIza[0-9A-Za-z_-]{30,}/,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}/,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)\s*[:=]\s*\S{4,}/i,
+  /\bauthorization[\t ]*:[\t ]*bearer[\t ]+[A-Za-z0-9._~+\/-]+/i,
+  /\b(?:[a-z_]\w*_)?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)\s*[:=]\s*\S{4,}/i,
 ];
 
 const looksRandom = (word: string): boolean => {

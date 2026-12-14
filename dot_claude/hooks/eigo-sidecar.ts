@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Env, Host } from "./eigo-store.ts";
 
@@ -58,13 +58,13 @@ export const runSidecar = async (command: SidecarCommand, env: Env): Promise<Sid
       cwd: command.cwd,
       env: { ...env, EIGO_NESTED: "1" },
       stdin: command.stdin === undefined ? "ignore" : new Blob([command.stdin]),
-      stdout: "pipe",
+      stdout: outFile ? "ignore" : "pipe",
       stderr: "ignore",
     });
     const stdout = new Response(proc.stdout).text().catch(() => "");
     const read = async (): Promise<string> => {
       if ((await proc.exited) !== 0) return "";
-      return outFile && existsSync(outFile) ? readFileSync(outFile, "utf8") : stdout;
+      return outFile ? readFileSync(outFile, "utf8") : stdout;
     };
     const deadline = Promise.withResolvers<string>();
     const timeout = setTimeout(() => {

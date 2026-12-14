@@ -34,6 +34,8 @@ const fake = {
   hex: "3f9c1a7e".repeat(5),
   pem: ["-----BEGIN ", "PRIVATE KEY-----"].join(""),
   assignment: ["pass", "word: ", "hunter2hunter2"].join(""),
+  bearerHeader: ["Authorization: ", "Bearer ", "synthetic-example"].join(""),
+  databaseAssignment: ["DB_", "PASSWORD", "=synthetic-example"].join(""),
 };
 
 describe("typedText", () => {
@@ -57,6 +59,26 @@ describe("typedText", () => {
       "marked paste",
       'summarize what this note is saying to me\n<pasted_content id="ab12">\nthe cat sat on the mat for a long time today\n</pasted_content id="ab12">\nand keep it short',
       "summarize what this note is saying to me and keep it short",
+    ],
+    [
+      "inline marked paste preserves prose on both sides",
+      'compare these examples <pasted_content id="p1">pasted body</pasted_content id="p1"> and list differences',
+      "compare these examples and list differences",
+    ],
+    [
+      "successive marked pastes with bare and named closing tags",
+      'compare this <pasted_content id="p1">first body</pasted_content> with that <pasted_content id="p2">second body</pasted_content id="p2"> for me',
+      "compare this with that for me",
+    ],
+    [
+      "a mismatched closing marker discards the uncertain remainder",
+      'compare these examples <pasted_content id="p1">\nprivate words\n</pasted_content id="p2"> private suffix',
+      "compare these examples",
+    ],
+    [
+      "an unclosed inline opener removes its body",
+      'compare these examples <pasted_content id="p1"\nprivate words on later lines',
+      "compare these examples",
     ],
     [
       "unclosed paste marker",

@@ -264,16 +264,27 @@ describe("privacy and output", () => {
     "only typed text reaches the model and the log (%s)",
     async (host) => {
       const t = setup(`typed-only-${host}`, { reply: good });
-      const prompt = `${typed}\n${fence}\nSENTINEL_FENCE\n${fence}\n<pasted_content id="p1">\nSENTINEL_PASTE\n</pasted_content id="p1">\n> SENTINEL_QUOTE\nsee https://example.com/SENTINEL_URL`;
+      const prompt = `${typed} <pasted_content id="p1">\nSENTINEL_PASTE\n</pasted_content id="p1"> and keep it short\n${fence}\nSENTINEL_FENCE\n${fence}\n> SENTINEL_QUOTE\nsee https://example.com/SENTINEL_URL`;
       const result = await t.hook([host], input(prompt), {
         CLAUDE_CODE_ENTRYPOINT: "",
       });
       const sent = `${readFileSync(t.stub.argv, "utf8")}${readFileSync(t.stub.stdin, "utf8")}`;
       const stored = readFileSync(join(t.data, "log.jsonl"), "utf8");
       expect(`${sent}${stored}${result.stdout}`).not.toContain("SENTINEL");
-      expect(sent).toContain(typed);
+      expect(sent).toContain(`${typed} and keep it short`);
+      expect(stored).toContain(`${typed} and keep it short`);
     },
   );
+
+  test.each([
+    ["authorization header", ["Authorization: ", "Bearer ", "synthetic-example"].join("")],
+    ["database assignment", ["DB_", "PASSWORD", "=synthetic-example"].join("")],
+  ])("a prompt with %s is skipped without calling the sidecar", async (name, secret) => {
+    const t = setup(name, { reply: good });
+    expect(await t.hook(["claude"], input(`${typed} ${secret}`))).toEqual(silent);
+    expect(t.called()).toBe(false);
+    expect(t.log()).toEqual([]);
+  });
 
   test("a secret-looking rewrite is neither logged nor displayed", async () => {
     const secret = ["gh", "p_", "a1B2c3D4".repeat(4)].join("");

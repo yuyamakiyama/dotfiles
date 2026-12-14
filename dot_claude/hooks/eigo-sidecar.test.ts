@@ -124,6 +124,21 @@ describe("runSidecar", () => {
     expect(existsSync(command.outFile ?? "")).toBe(false);
     expect(readFileSync(stub.argv, "utf8")).toContain("--disable\nhooks\n");
   });
+  test.each(["missing", "empty"])("Codex rejects diagnostic stdout with a %s reply file", async (file) => {
+    const dir = fresh(`codex-${file}`);
+    const command = sidecarCommand("codex", "INSTR", dir, {});
+    const result = await runSidecar({
+      ...command,
+      argv: ["/bin/sh", "-c", [
+        "cat >/dev/null",
+        'if [ "$2" = empty ]; then printf "  " > "$1"; fi',
+        'printf "Diagnostic stdout"',
+      ].join("\n"), "eigo-stub", command.outFile ?? "", file],
+    }, process.env);
+    expect(result.ok).toBe(false);
+    expect(existsSync(command.outFile ?? "")).toBe(false);
+  });
+
   test.each([
     ["a non-zero exit", { reply: "x", exitCode: 3 }],
     ["an empty reply", { reply: "" }],
