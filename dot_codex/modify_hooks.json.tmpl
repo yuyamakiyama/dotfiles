@@ -1,0 +1,16 @@
+#!/bin/sh
+exec bun run - 3<&0 <<'CODEX_HOOKS'
+import { readFileSync } from "node:fs"
+
+const live = JSON.parse(readFileSync(3, "utf8") || "{}")
+const liveHooks = live.hooks ?? {}
+const managedHooks = {{ includeTemplate "codex-hooks.json.tmpl" . }}
+
+const hooks = Object.fromEntries(Object.entries(managedHooks).map(([event, groups]) => {
+  const existing = liveHooks[event] ?? []
+  const addedGroups = groups.filter(group => !existing.some(candidate => Bun.deepEquals(candidate, group)))
+  return [event, [...existing, ...addedGroups]]
+}))
+
+process.stdout.write(JSON.stringify({ ...live, hooks: { ...liveHooks, ...hooks } }, null, 2) + "\n")
+CODEX_HOOKS

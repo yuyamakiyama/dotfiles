@@ -1,6 +1,6 @@
 #!/bin/sh
 exec bun run - 3<&0 <<'CODEX_CONFIG'
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 
 const live = Bun.TOML.parse(readFileSync(3, "utf8"))
 const managed = Bun.TOML.parse(String.raw`model = "gpt-6.2-sol"
@@ -14,7 +14,6 @@ project_doc_fallback_filenames = ["CLAUDE.local.md", "CLAUDE.md"]
 
 [features]
 hooks = true
-multi_agent = true
 tui_extensions_statusline = true
 
 [projects."{{ .chezmoi.homeDir }}"]
@@ -44,58 +43,46 @@ args = ["-y", "@mobilenext/mobile-mcp@latest"]
 url = "https://mcp.notion.com/mcp"
 
 [mcp_servers.openaiDeveloperDocs]
-url = "https://developers.openai.com/mcp"
+url = "https://developers.openai.com/mcp"`)
 
-[[hooks.PreToolUse]]
-matcher = "^Bash$"
+const features = Object.fromEntries(Object.entries(live.features ?? {}).filter(([key]) => key !== "multi_agent"))
+const { state: liveHookState = {}, ...liveHookEvents } = live.hooks ?? {}
+const codexDir = {{ joinPath .chezmoi.homeDir ".codex" | toJson }}
+const jsonPath = `${codexDir}/hooks.json`
+const jsonHooks = existsSync(jsonPath) ? JSON.parse(readFileSync(jsonPath, "utf8")).hooks ?? {} : {}
+const managedHooks = {{ includeTemplate "codex-hooks.json.tmpl" . }}
 
-[[hooks.PreToolUse.hooks]]
-type = "command"
-command = "bun ~/.codex/hooks/block-japanese-commit.ts"
-timeout = 30
-statusMessage = "Checking commit message language"
+const migratedEvents = Object.entries(managedHooks).flatMap(([event, groups]) => {
+  if (!Bun.deepEquals(liveHookEvents[event], groups)) return []
+  const jsonGroups = jsonHooks[event] ?? []
+  const indexes = groups.map(group => jsonGroups.findIndex(candidate => Bun.deepEquals(candidate, group)))
+  return indexes.includes(-1) ? [] : [{ event, groups, indexes }]
+})
 
-[[hooks.PostToolUse]]
-matcher = "Edit|Write|apply_patch"
+const migratedKeys = Object.fromEntries(migratedEvents.flatMap(({ event, groups, indexes }) => {
+  const label = event.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
+  return groups.flatMap((group, index) => group.hooks.map((_, handler) => [
+    `${codexDir}/config.toml:${label}:${index}:${handler}`,
+    `${jsonPath}:${label}:${indexes[index]}:${handler}`,
+  ]))
+}))
 
-[[hooks.PostToolUse.hooks]]
-type = "command"
-command = "python3 ~/.codex/hooks/post-edit.py"
-timeout = 30
-statusMessage = "Formatting files and checking comments"
-{{ range list "conventional-commits" "quiz-gate" }}
-[[hooks.PreToolUse]]
-matcher = "^Bash$"
-
-[[hooks.PreToolUse.hooks]]
-type = "command"
-command = "bun ~/.claude/hooks/{{ . }}.ts"
-timeout = 30
-{{ end }}
-[[hooks.SessionStart]]
-[[hooks.SessionStart.hooks]]
-type = "command"
-command = "bun ~/.claude/hooks/load-ticket-notes.ts"
-
-[[hooks.UserPromptSubmit]]
-{{ range list "orca-worktree-name" "orca-branch-name" "jira-kickoff" }}
-[[hooks.UserPromptSubmit.hooks]]
-type = "command"
-{{ if eq . "jira-kickoff" -}}
-command = """JIRA_SITE="$(jq -r '.env.JIRA_SITE // empty' ~/.claude/settings.json)" bun ~/.claude/hooks/jira-kickoff.ts"""
-{{ else -}}
-command = "bun ~/.claude/hooks/{{ . }}.ts"
-{{ end -}}
-timeout = 10
-{{ end -}}`)
+const remainingHooks = Object.fromEntries(Object.entries(liveHookEvents).filter(
+  ([event]) => migratedEvents.every(migration => migration.event !== event),
+))
+const hookState = Object.fromEntries(Object.entries(liveHookState).flatMap(([key, value]) => {
+  const destination = migratedKeys[key]
+  if (!destination) return [[key, value]]
+  return Object.hasOwn(liveHookState, destination) ? [] : [[destination, value]]
+}))
 
 const config = {
   ...live,
   ...managed,
-  features: { ...live.features, ...managed.features },
+  features: { ...features, ...managed.features },
   projects: { ...live.projects, ...managed.projects },
   mcp_servers: { ...live.mcp_servers, ...managed.mcp_servers },
-  hooks: { ...live.hooks, ...managed.hooks },
+  hooks: { ...remainingHooks, state: hookState },
   tui: {
     ...live.tui,
     alternate_screen: "always",
