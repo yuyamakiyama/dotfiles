@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendLog, type LogEntry } from "./eigo-store.ts";
+import { addDays, appendLog, today, type LogEntry } from "./eigo-store.ts";
 import { makeStub } from "./eigo-testing.ts";
 
 const script = join(import.meta.dir, "eigo-prompt.ts");
@@ -152,10 +152,13 @@ describe("shows and logs", () => {
         ],
       }),
     });
+    const day = today({});
+    const now = Date.now();
+    const hour = 60 * 60 * 1000;
     const prior: LogEntry = {
       host: "codex",
       kind: "polish",
-      time: "2027-01-03T00:00:00.000Z",
+      time: new Date(now - hour).toISOString(),
       session: "previous",
       typed: "HISTORY_SENTINEL_TYPED",
       rewrite: "HISTORY_SENTINEL_REWRITE",
@@ -164,11 +167,15 @@ describe("shows and logs", () => {
       ms: 0,
     };
     appendLog(t.data, prior);
-    appendLog(t.data, { ...prior, time: "2026-12-06T00:00:00.000Z" });
-    appendLog(t.data, { ...prior, time: "2026-12-05T23:59:59.999Z" });
+    appendLog(t.data, { ...prior, time: addDays(day, -30) + "T00:00:00.000Z" });
+    appendLog(t.data, { ...prior, time: addDays(day, -31) + "T23:59:59.999Z" });
     appendLog(t.data, { ...prior, host: "claude" });
+    appendLog(t.data, { ...prior, outcome: "dropped" });
+    appendLog(t.data, { ...prior, outcome: "ok" });
+    appendLog(t.data, { ...prior, outcome: "error" });
+    appendLog(t.data, { ...prior, time: new Date(now - 11 * hour).toISOString().replace("Z", "-12:00") });
 
-    const { stdout, stderr, exitCode } = await t.hook(["codex"], input(typed));
+    const { stdout, stderr, exitCode } = await t.hook(["codex"], input(typed), { EIGO_TODAY: day });
     expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
     const output = JSON.parse(stdout);
     expect(Object.keys(output)).toEqual(["systemMessage"]);
@@ -192,6 +199,39 @@ describe("shows and logs", () => {
       ms: expect.any(Number),
       outcome: "changed",
     });
+  });
+
+  test("a later prompt counts a tag that was previously shown only inline", async () => {
+    const t = setup("inline-history", {
+      reply: JSON.stringify({
+        ...correction,
+        notes: [],
+        assessment,
+        changes: [
+          { text: "takes", tag: "verb-form" },
+          { text: "take", tag: "article" },
+        ],
+      }),
+    });
+    const env = { EIGO_TODAY: today({}) };
+    const first = await t.hook(["claude"], input(typed), env);
+    expect(JSON.parse(first.stdout).systemMessage).toContain("verb-form: 0 in 30 days");
+    expect(t.log()[0]).toEqual({
+      time: expect.any(String),
+      host: "claude",
+      session: "sess-1",
+      kind: "prompt",
+      typed,
+      rewrite: correction.rewrite,
+      notes: [],
+      inlineTags: ["verb-form"],
+      outcome: "changed",
+      ms: expect.any(Number),
+    });
+
+    const second = await t.hook(["claude"], input(typed), env);
+    expect(JSON.parse(second.stdout).systemMessage).toContain("verb-form: 1 in 30 days");
+    expect(t.log()).toHaveLength(2);
   });
 
   test("the focus patterns lead the instruction and focus.json is created", async () => {
@@ -238,6 +278,7 @@ describe("silent but logged", () => {
     expect(await t.hook(["claude"], input(typed))).toEqual(silent);
     expect(t.log().map((e) => e.outcome)).toEqual([outcome]);
     expect(t.log()[0].typed).toBe(typed);
+    expect(t.log()[0]).not.toHaveProperty("inlineTags");
   });
 
   test("an invalid session id is logged as empty", async () => {

@@ -24,9 +24,13 @@ const recentCounts = (
   dir: string,
   host: Host,
   day: string,
+  time: string,
 ): Readonly<Record<string, number>> | undefined => {
   try {
-    return tagCounts(readLog(dir, host), addDays(day, -30));
+    const currentTime = Date.parse(time);
+    const entries = readLog(dir, host).filter((entry) =>
+      entry.outcome === "changed" && Date.parse(entry.time) <= currentTime);
+    return tagCounts(entries, addDays(day, -30));
   } catch {
     return undefined;
   }
@@ -45,7 +49,7 @@ const run = async (raw: string, hostArg: unknown, env: Env): Promise<string | un
   const day = today(env);
   const focus = currentFocus(dir, day);
   const result = await runSidecar(sidecarCommand(hostArg, instruction(typed, focus), dir, env), env);
-  const entry: Omit<LogEntry, "rewrite" | "notes" | "outcome"> = {
+  const entry: Omit<LogEntry, "rewrite" | "notes" | "inlineTags" | "outcome"> = {
     time: new Date().toISOString(),
     host: hostArg,
     session: typeof input.session_id === "string" && /^[A-Za-z0-9-]+$/.test(input.session_id)
@@ -82,17 +86,18 @@ const run = async (raw: string, hostArg: unknown, env: Env): Promise<string | un
   const outcome = verdict(typed, cleanReply.rewrite);
   const counts =
     outcome === "changed" && cleanReply.assessment
-      ? recentCounts(dir, hostArg, day)
+      ? recentCounts(dir, hostArg, day, entry.time)
       : undefined;
+  const rendered = outcome === "changed" ? render(cleanReply, counts) : undefined;
+  const inlineTags = rendered?.inlineTags.filter((tag) => !cleanReply.notes.some((note) => note.tag === tag));
   appendLog(dir, {
     ...entry,
     rewrite: cleanReply.rewrite,
     notes: cleanReply.notes,
+    ...(inlineTags?.length && { inlineTags }),
     outcome,
   });
-  return outcome === "changed"
-    ? JSON.stringify({ systemMessage: render(cleanReply, counts) })
-    : undefined;
+  return rendered ? JSON.stringify({ systemMessage: rendered.message }) : undefined;
 };
 
 if (import.meta.main) {

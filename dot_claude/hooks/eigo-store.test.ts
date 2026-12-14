@@ -145,6 +145,35 @@ describe("log", () => {
     ];
     expect(tagCounts(entries, "2027-01-01")).toEqual({ article: 2, tense: 1 });
   });
+
+  test("readLog exposes enum-only inline tags and preserves the legacy fields", () => {
+    const dir = fresh("inline-tags");
+    const legacy = entry({ typed: "legacy" });
+    const tagged = entry({ typed: "tagged", inlineTags: ["verb-form"] });
+    const damaged = entry({ typed: "damaged" });
+    appendLog(dir, legacy);
+    appendLog(dir, tagged);
+    appendFileSync(
+      join(dir, "log.jsonl"),
+      JSON.stringify({ ...damaged, inlineTags: ["verb-form", "unknown"] }) + "\n",
+    );
+    expect(readLog(dir, "claude")).toEqual([legacy, tagged, damaged]);
+  });
+
+  test("tagCounts adds distinct inline-only tags and counts legacy notes as before", () => {
+    const entries = [
+      entry({
+        inlineTags: ["article", "verb-form", "verb-form"],
+        notes: [
+          { tag: "article", remark: "first" },
+          { tag: "article", remark: "second" },
+        ],
+      }),
+      entry({ outcome: "ok" }),
+      entry({ time: "2026-12-01T10:00:00.000Z", inlineTags: ["verb-form"] }),
+    ];
+    expect(tagCounts(entries, "2027-01-01")).toEqual({ article: 3, "verb-form": 1 });
+  });
 });
 
 describe("verifiedHost", () => {

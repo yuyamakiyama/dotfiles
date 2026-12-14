@@ -15,6 +15,7 @@ export type LogEntry = {
   readonly typed: string;
   readonly rewrite: string;
   readonly notes: readonly Note[];
+  readonly inlineTags?: readonly Tag[];
   readonly outcome: Outcome;
   readonly ms: number;
 };
@@ -72,7 +73,7 @@ const parse = (raw: string): unknown => {
 const isNote = (value: unknown): value is Note =>
   isRecord(value) && isTag(value.tag) && typeof value.remark === "string";
 
-const isLogEntry = (value: unknown): value is LogEntry =>
+const isLogEntry = (value: unknown): value is Omit<LogEntry, "inlineTags"> & { readonly inlineTags?: unknown } =>
   isRecord(value) &&
   typeof value.time === "string" &&
   isHost(value.host) &&
@@ -89,17 +90,21 @@ export const readLog = (dir: string, host: Host): readonly LogEntry[] => {
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8").split("\n").map(parse).filter(isLogEntry)
     .filter((entry) => entry.host === host)
-    .map(({ time, host, session, kind, typed, rewrite, notes, outcome, ms }) => ({
+    .map(({ time, host, session, kind, typed, rewrite, notes, inlineTags, outcome, ms }) => ({
       time, host, session, kind, typed, rewrite,
       notes: notes.map(({ tag, remark }) => ({ tag, remark })),
+      ...(Array.isArray(inlineTags) && inlineTags.length && inlineTags.every(isTag) && { inlineTags }),
       outcome, ms,
     }));
 };
 
 export const tagCounts = (entries: readonly LogEntry[], since: string): Readonly<Record<string, number>> =>
   entries.filter((entry) => entry.time.slice(0, 10) >= since)
-    .flatMap((entry) => entry.notes)
-    .reduce<Readonly<Record<string, number>>>((counts, { tag }) => ({
+    .flatMap(({ notes, inlineTags = [] }) => [
+      ...notes.map(({ tag }) => tag),
+      ...[...new Set(inlineTags)].filter((tag) => !notes.some((note) => note.tag === tag)),
+    ])
+    .reduce<Readonly<Record<string, number>>>((counts, tag) => ({
       ...counts, [tag]: (counts[tag] ?? 0) + 1,
     }), {});
 
