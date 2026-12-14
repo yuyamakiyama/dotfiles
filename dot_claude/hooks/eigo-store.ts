@@ -28,7 +28,7 @@ export const verifiedHost = (declared: unknown, env: Env): Host | undefined => {
   const inClaude = env.CLAUDECODE === "1";
   const inCodex = Boolean(env.CODEX_THREAD_ID || env.CODEX_SANDBOX || env.CODEX_SANDBOX_NETWORK_DISABLED);
   if (declared === "claude" && inClaude && !inCodex) return declared;
-  if (declared === "codex" && (!inClaude || inCodex)) return declared;
+  if (declared === "codex" && inCodex && !inClaude) return declared;
   return undefined;
 };
 

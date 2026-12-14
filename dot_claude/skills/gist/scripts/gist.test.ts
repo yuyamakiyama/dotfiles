@@ -59,6 +59,17 @@ test("a host mismatch exits 2 and logs nothing", async () => {
   expect(existsSync(join(data, "log.jsonl"))).toBe(false);
 });
 
+test.each([
+  ["no host markers", { CLAUDECODE: "" }],
+  ["both host markers", { ...inCodex, ...inClaude }],
+])("log refuses a declared Codex host with %s", async (name, env) => {
+  const data = join(root, name);
+  const output = await run(data, ["log", "--host", "codex"], env);
+  expect(output.exitCode).toBe(2);
+  expect(output.stdout).toBe("");
+  expect(existsSync(join(data, "log.jsonl"))).toBe(false);
+});
+
 test("SKILL.md", () => {
   expect(skill.startsWith("---\nname: gist\ndescription: Use when ")).toBe(
     true,

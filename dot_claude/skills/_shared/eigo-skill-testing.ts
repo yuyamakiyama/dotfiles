@@ -1,7 +1,7 @@
 import type { LogEntry } from "../../hooks/eigo-store.ts";
 
 export const inClaude = { CLAUDECODE: "1" };
-export const inCodex = { CLAUDECODE: "" };
+export const inCodex = { CLAUDECODE: "", CODEX_THREAD_ID: "codex-fixture" };
 
 export const skillRunner = (script: string) => async (
   data: string,
