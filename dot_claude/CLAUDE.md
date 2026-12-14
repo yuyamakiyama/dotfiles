@@ -13,6 +13,25 @@
 - Never respond to others without my explicit go on that specific text: thread replies, comments, resolving threads, Jira comments, Slack messages. Draft it in chat first and wait. Choosing a fix approach is not approval to reply about it, and an earlier go does not carry over. Brief subagents to draft only, never post.
 - No go needed for pushing, creating MRs/PRs, or editing MR/PR titles and descriptions.
 
+## Long Documents
+
+These rules are an explicit exception to the brevity rules in this file and to any concise output style. They apply only to a document of more than about 400 words that you write for me to read: a plan, a design document, a review report, a page. Chat replies stay short. Text written for other people (merge request descriptions, commit messages, messages to colleagues) keeps its own conventions.
+
+Writing rules:
+
+- Open with a summary of at most 3 lines.
+- Define every new term at the top, and use no label that was not defined there.
+- Keep sentences short, with one idea in each.
+
+Read-back before approval. When you ask me to approve such a document in an interactive session (plan approval, design approval, scope confirmation at ticket kickoff):
+
+1. First ask, in chat and as an open question: "In one or two sentences, what will this do?"
+2. Do not accept approval until I have answered. A reply that only approves ("ok", "go", "approved") is not an answer: ask again. There is no skip word.
+3. Then say what matches the document and name what I missed, with a pointer to the section.
+4. Check understanding only. Do not correct the language of my answer.
+
+The read-back applies only when a person is present and is being asked to approve. A report with nothing to approve follows the writing rules and has no read-back. Never ask for a read-back in an unattended run: an Orca worker, a loop, a scheduled task, a headless or SDK session, or a subagent. There, follow the writing rules and continue.
+
 ## Agent & Skills Usage
 
 Use subagents for parallel work. Whenever multiple independent tasks can run concurrently (e.g., reading multiple files, researching separate packages, running tests while linting), launch them as parallel subagents rather than doing them sequentially.
