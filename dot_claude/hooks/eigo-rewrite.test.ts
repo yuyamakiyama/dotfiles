@@ -56,7 +56,7 @@ describe("instruction", () => {
 });
 
 describe("parseReply", () => {
-  test.each([
+  test.each<[string, string, Reply]>([
     [
       "a JSON object",
       '{"rewrite":"Fix the test.","notes":[{"tag":"article","remark":"add the"}]}',

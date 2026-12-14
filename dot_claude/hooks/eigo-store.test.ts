@@ -24,7 +24,7 @@ import {
   today,
   verifiedHost,
 } from "./eigo-store.ts";
-import type { LogEntry } from "./eigo-store.ts";
+import type { Env, Host, LogEntry } from "./eigo-store.ts";
 
 const root = mkdtempSync(join(tmpdir(), "eigo-store-"));
 const fresh = (name: string): string => join(root, name);
@@ -148,7 +148,7 @@ describe("log", () => {
 });
 
 describe("verifiedHost", () => {
-  test.each([
+  test.each<[string | undefined, Env, Host | undefined]>([
     ["claude", { CLAUDECODE: "1" }, "claude"],
     ["claude", {}, undefined],
     ["claude", { CLAUDECODE: "" }, undefined],

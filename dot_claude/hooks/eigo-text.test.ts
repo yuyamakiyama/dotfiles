@@ -11,6 +11,7 @@ import {
   skipReason,
   typedText,
   wordCount,
+  type SkipReason,
 } from "./eigo-text.ts";
 
 const fence = "```";
@@ -195,7 +196,7 @@ describe("looksSecret", () => {
 });
 
 describe("skipReason", () => {
-  test.each([
+  test.each<[SkipReason, string]>([
     ["command", "/quiz"],
     ["command", "$deploy the thing to the test server right now please"],
     [
