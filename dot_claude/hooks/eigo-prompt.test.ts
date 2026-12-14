@@ -260,48 +260,34 @@ describe("skips: silent, no log, no model call", () => {
 });
 
 describe("privacy and output", () => {
-  test("only typed text from a multiline Claude prompt reaches the model and the log", async () => {
-    const t = setup("typed-only-claude", { reply: good });
-    const prompt = `${typed} <pasted_content id="p1">\nSENTINEL_PASTE\n</pasted_content id="p1"> and keep it short\n${fence}\nSENTINEL_FENCE\n${fence}\n> SENTINEL_QUOTE\nsee https://example.com/SENTINEL_URL`;
-    const result = await t.hook(["claude"], input(prompt));
-    const sent = readFileSync(t.stub.argv, "utf8");
-    const stored = readFileSync(join(t.data, "log.jsonl"), "utf8");
-    expect(`${sent}${stored}${result.stdout}`).not.toContain("SENTINEL");
-    expect(sent).toContain(`${typed} and keep it short`);
-    expect(stored).toContain(`${typed} and keep it short`);
+  test("coaches both unmarked Codex paragraphs after sanitization", async () => {
+    const eligibleText = `${typed} please tell me if the checks use [code] from [link]`;
+    const rewrite = "Can you explain why the nightly job takes so long to finish? Please tell me whether the checks use [code] from [link].";
+    const t = setup("multiline-codex", { reply: JSON.stringify({ rewrite, notes: [] }) });
+    const prompt = `${typed}\n\nplease tell me if the checks use \`SENTINEL_CODE\` from https://example.com/SENTINEL_URL\n> SENTINEL_QUOTE`;
+    const result = await t.hook(["codex"], input(prompt));
+    expect(result.stdout).toBe(JSON.stringify({ systemMessage: rewrite }));
+    const sent = readFileSync(t.stub.stdin, "utf8");
+    expect(sent).toContain(eligibleText);
+    expect(sent).not.toContain("SENTINEL");
+    expect(t.log()).toMatchObject([{ host: "codex", typed: eligibleText, rewrite, outcome: "changed" }]);
   });
 
-  test.each([
-    ["unmarked LF", `${typed}\nA sample paragraph shows how the clock ticks.`],
-    [
-      "unmarked CRLF",
-      `${typed}\r\nA sample paragraph shows how the clock ticks.`,
-    ],
-    ["unmarked CR", `${typed}\rA sample paragraph shows how the clock ticks.`],
-    ["unmarked NEXT LINE", `${typed}\u0085A sample paragraph shows how the clock ticks.`],
-    ["unmarked vertical tab", `${typed}\vA sample paragraph shows how the clock ticks.`],
-    ["unmarked form feed", `${typed}\fA sample paragraph shows how the clock ticks.`],
-    [
-      "unmarked line separator",
-      `${typed}\u2028A sample paragraph shows how the clock ticks.`,
-    ],
-    [
-      "unmarked paragraph separator",
-      `${typed}\u2029A sample paragraph shows how the clock ticks.`,
-    ],
-    [
-      "marked paste",
-      `${typed} <pasted_content id="p1">\nA sample paragraph.\n</pasted_content id="p1">`,
-    ],
-  ])("skips a multiline Codex prompt with %s", async (name, prompt) => {
-    const t = setup(name, { reply: good });
-    const result = await t.hook(["codex"], input(prompt));
-    expect({ result, called: t.called(), logEntries: t.log().length }).toEqual({
-      result: silent,
-      called: false,
-      logEntries: 0,
-    });
-  });
+  test.each(["claude", "codex"])(
+    "only typed text reaches the model and the log (%s)",
+    async (host) => {
+      const t = setup(`typed-only-${host}`, { reply: good });
+      const prompt = `${typed} <pasted_content id="p1">\nSENTINEL_PASTE\n</pasted_content id="p1"> and keep it short\n${fence}\nSENTINEL_FENCE\n${fence}\n> SENTINEL_QUOTE\nsee https://example.com/SENTINEL_URL`;
+      const result = await t.hook([host], input(prompt), {
+        CLAUDE_CODE_ENTRYPOINT: "",
+      });
+      const sent = `${readFileSync(t.stub.argv, "utf8")}${readFileSync(t.stub.stdin, "utf8")}`;
+      const stored = readFileSync(join(t.data, "log.jsonl"), "utf8");
+      expect(`${sent}${stored}${result.stdout}`).not.toContain("SENTINEL");
+      expect(sent).toContain(`${typed} and keep it short`);
+      expect(stored).toContain(`${typed} and keep it short`);
+    },
+  );
 
   test("sanitizes inline code and URLs in a single-line Codex prompt", async () => {
     const t = setup("typed-only-codex", { reply: good });
@@ -314,64 +300,6 @@ describe("privacy and output", () => {
       { host: "codex", typed: `${typed} if [code] is documented at [link]` },
     ]);
     expect(`${sent}${stored}${result.stdout}`).not.toContain("SENTINEL");
-  });
-
-  test.each(["\n", "\r\n", "\r", "\u0085", "\v", "\f"])(
-    "coaches only the marked portion of a Codex prompt with %j line breaks",
-    async (newline) => {
-      const t = setup("marked-codex", { reply: good });
-      const prompt = [
-        " ",
-        "  <eigo>",
-        "can you explain why the nightly job",
-        "take so long to finish",
-        "</eigo>  ",
-        "SENTINEL_FOOTER: An unmarked pasted paragraph follows the selection.",
-        "<eigo>",
-        "This second block is part of the footer.",
-        "</eigo>",
-      ].join(newline);
-      const result = await t.hook(["codex"], input(prompt));
-      expect(result.stdout).toBe(JSON.stringify({ systemMessage: shown }));
-      const sent = readFileSync(t.stub.stdin, "utf8");
-      expect(sent).toContain(typed);
-      expect(sent).not.toContain("SENTINEL_FOOTER");
-      expect(sent).not.toContain("This second block");
-      expect(sent).not.toContain("<eigo>");
-      expect(t.log()).toMatchObject([{ host: "codex", typed, outcome: "changed" }]);
-    },
-  );
-
-  test("coaches a single-line Codex prompt that mentions the Eigo tag", async () => {
-    const t = setup("codex-mention", { reply: good });
-    const prompt = "can you explain how the <eigo> tag works for a regular prompt";
-    await t.hook(["codex"], input(prompt));
-    expect(readFileSync(t.stub.stdin, "utf8")).toContain(prompt);
-    expect(t.log()).toMatchObject([{ host: "codex", typed: prompt }]);
-  });
-
-  test.each([
-    ["one-line opening and closing markers", `<eigo>${typed}</eigo> A sample paragraph shows how the clock ticks.`],
-    ["one-line opening marker only", `  <EIGO> ${typed} A sample paragraph shows how the clock ticks.`],
-    ["empty", "<eigo>\n \n</eigo>\nA sample paragraph shows how the clock ticks."],
-    ["unclosed", `<eigo>\n${typed}`],
-    ["opening marker after prose", `${typed}\n<eigo>\n${typed}\n</eigo>`],
-    ["inline opening marker", `<eigo> ${typed}\n</eigo>`],
-    ["inline closing marker", `<eigo>\n${typed} </eigo>`],
-    ["malformed marker before closing", `<eigo>\n${typed}\n</eigo >\n${typed}\n</eigo>`],
-    ["uppercase marker before closing", `<eigo>\n${typed}\n</EIGO>\n${typed}\n</eigo>`],
-    ["nested markers", `<eigo>\n${typed}\n<eigo>\n${typed}\n</eigo>\n</eigo>`],
-    ["a command", `<eigo>\n/quiz ${typed}\n</eigo>`],
-    ["generated text", `<eigo>\nYou are execution-only. ${typed}\n</eigo>`],
-    ["a secret", `<eigo>\n${typed} Authorization: Bearer synthetic-example\n</eigo>`],
-  ])("skips a marked Codex prompt with %s", async (name, prompt) => {
-    const t = setup(name, { reply: good });
-    const result = await t.hook(["codex"], input(prompt));
-    expect({ result, called: t.called(), logEntries: t.log().length }).toEqual({
-      result: silent,
-      called: false,
-      logEntries: 0,
-    });
   });
 
   test.each([

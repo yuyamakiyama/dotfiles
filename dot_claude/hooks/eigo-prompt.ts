@@ -7,31 +7,15 @@ import { looksSecret, skipReason, typedText } from "./eigo-text.ts";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const eigoMarker = /<[ \t]*\/?[ \t]*eigo\b/i;
-
-const codexCoachingPrompt = (prompt: string): string | undefined => {
-  const lines = prompt.split(/\r\n|[\r\n\v\f\u0085\u2028\u2029]/);
-  if (lines.length === 1) return prompt.trimStart().search(eigoMarker) === 0 ? undefined : prompt;
-
-  const opening = lines.findIndex((line) => line.trim() !== "");
-  if (lines[opening]?.trim() !== "<eigo>") return undefined;
-  const closing = lines.findIndex((line, index) => index > opening && line.trim() === "</eigo>");
-  if (closing === -1) return undefined;
-
-  const selection = lines.slice(opening + 1, closing).join("\n");
-  return eigoMarker.test(selection) ? undefined : selection;
-};
-
 const run = async (raw: string, hostArg: unknown, env: Env): Promise<string | undefined> => {
   if (env.EIGO_NESTED === "1" || isOff(env) || !isHost(hostArg)) return undefined;
   const input: unknown = JSON.parse(raw);
   if (!isRecord(input) || typeof input.prompt !== "string") return undefined;
   if (typeof input.agent_id === "string" && input.agent_id) return undefined;
   if (hostArg === "claude" && env.CLAUDE_CODE_ENTRYPOINT && env.CLAUDE_CODE_ENTRYPOINT !== "cli") return undefined;
-  const prompt = hostArg === "codex" ? codexCoachingPrompt(input.prompt) : input.prompt;
-  if (prompt === undefined || skipReason(prompt) !== undefined) return undefined;
+  if (skipReason(input.prompt) !== undefined) return undefined;
 
-  const typed = typedText(prompt);
+  const typed = typedText(input.prompt);
   const dir = dataDir(env);
   const focus = currentFocus(dir, today(env));
   const result = await runSidecar(sidecarCommand(hostArg, instruction(typed, focus), dir, env), env);
