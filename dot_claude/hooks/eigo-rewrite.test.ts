@@ -259,3 +259,102 @@ describe("verdict and render", () => {
     );
   });
 });
+
+describe("quick assessment and inline changes", () => {
+  const assessment = { naturalness: "fair", tone: "direct", errorCount: 2 };
+  const payload = {
+    rewrite: "Does the bakery sell rye bread during the winter?",
+    notes: [
+      { tag: "verb-form", remark: "Use the base verb after does" },
+      { tag: "article", remark: "Use the definite article" },
+    ],
+    assessment,
+    changes: [{ text: "sell", tag: "verb-form" }],
+  };
+
+  test("requests original-text ratings and exact spans in a plain rewrite", () => {
+    const text = instruction("can you tell me what this does", []);
+    expect(text).toContain('"assessment":{"naturalness"');
+    expect(text).toContain('"changes":[{"text"');
+    expect(text).toContain("assess the original message");
+    expect(text).toContain("exact substring of the plain rewrite");
+  });
+
+  test("parses and keeps the optional assessment and tagged changes", () => {
+    const parsed = parseReply(JSON.stringify(payload));
+    expect(parsed).toEqual(payload);
+    if (!parsed) throw new Error("missing reply");
+    expect(enforce(parsed, [])).toEqual(payload);
+  });
+
+  test.each([
+    { ...assessment, naturalness: "almost perfect" },
+    { ...assessment, tone: "direct\n**injected**" },
+    { ...assessment, tone: "direct and polite with extra text" },
+    { ...assessment, errorCount: -1 },
+    { ...assessment, errorCount: 1.5 },
+    { ...assessment, errorCount: "2" },
+  ])("rejects malformed assessment %j without discarding the rewrite", (invalid) => {
+    const reply = parseReply(JSON.stringify({ ...payload, assessment: invalid }));
+    expect(reply?.assessment).toBeUndefined();
+    expect(reply?.rewrite).toBe(payload.rewrite);
+    expect(reply?.notes).toEqual(payload.notes);
+  });
+
+  test("discards untrusted tags and non-plain change text", () => {
+    const reply = parseReply(JSON.stringify({
+      ...payload,
+      changes: [
+        ...payload.changes,
+        { text: "bakery", tag: "unknown" },
+        { text: "**sell**", tag: "verb-form" },
+        { text: "sell\nrye", tag: "structure" },
+        { text: "sell\u202erye", tag: "structure" },
+        { text: " sell ", tag: "verb-form" },
+      ],
+    }));
+    expect(reply?.changes).toEqual(payload.changes);
+  });
+
+  test("renders all safe spans in rewrite order and keeps relevant fallback notes", () => {
+    const parsed = parseReply(JSON.stringify({
+      ...payload,
+      changes: [
+        { text: "during the winter", tag: "preposition" },
+        ...payload.changes,
+        { text: "rye bread", tag: "countability" },
+      ],
+    }));
+    if (!parsed) throw new Error("missing reply");
+    const output = render(enforce(parsed, []), { article: 1, "verb-form": 3, preposition: 2, tense: 99 });
+    expect(output).toBe(
+      "Quick assessment · Naturalness: Fair · Tone: direct · Errors: 2 · verb-form: 3 in 30 days\n" +
+      "Does the bakery **sell** [verb-form] **rye bread** [countability] **during the winter** [preposition]?\n" +
+      "· [article] Use the definite article",
+    );
+    expect(output.split("\n")[1]?.replace(/\*\*(.*?)\*\* \[[a-z-]+\]/g, "$1")).toBe(payload.rewrite);
+  });
+
+  test.each([
+    ["repeated", "Does the bakery sell rye bread and sell pies?", ["sell"]],
+    ["partial word", "Does the bakery sell rye bread?", ["sel"]],
+    ["different case", "Does the bakery sell rye bread?", ["Sell"]],
+    ["overlapping", "Does the bakery sell rye bread?", ["sell rye", "rye bread"]],
+    ["link syntax adjacency", "Does the bakery sell(rye) bread?", ["sell"]],
+  ])("uses a fallback note when a candidate is %s", (_name, rewrite, candidates) => {
+    expect(render({
+      rewrite,
+      notes: [{ tag: "verb-form", remark: "Use the base verb after does" }],
+      changes: candidates.map((text) => ({ text, tag: "verb-form" })),
+    })).toBe(`${rewrite}\n· [verb-form] Use the base verb after does`);
+  });
+
+  test("distinguishes zero occurrences, unavailable history, and no pattern", () => {
+    const parsed = parseReply(JSON.stringify(payload));
+    if (!parsed) throw new Error("missing reply");
+    expect(render(parsed, {})).toContain("article: 0 in 30 days");
+    expect(render(parsed, { article: 4, "verb-form": 4 })).toContain("article: 4 in 30 days");
+    expect(render(parsed)).toContain("history unavailable");
+    expect(render({ ...parsed, changes: [], notes: [] }, {})).toContain("no pattern");
+  });
+});
