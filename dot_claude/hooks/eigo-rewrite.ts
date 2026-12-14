@@ -202,15 +202,18 @@ const recurrence = (tags: readonly Tag[], counts?: Readonly<Record<string, numbe
   return recurring ? `${recurring.tag}: ${recurring.count} in 30 days` : "no pattern";
 };
 
-export const render = (reply: Reply, counts?: Readonly<Record<string, number>>): string => {
+type RenderedReply = { readonly message: string; readonly inlineTags: readonly Tag[] };
+
+export const render = (reply: Reply, counts?: Readonly<Record<string, number>>): RenderedReply => {
   const { rewrite, notes } = reply;
   const { assessment, changes = [] } = readMetadata(reply.assessment, reply.changes);
   const spans = markedSpans(rewrite, changes);
   const marked = spans.map(({ start, text, tag }, index) =>
     `${rewrite.slice(spans[index - 1]?.end ?? 0, start)}**${text}** [${tag}]`,
   ).join("") + rewrite.slice(spans.at(-1)?.end ?? 0);
-  const fallback = notes.filter(({ tag }) => !spans.some((span) => span.tag === tag));
-  const relevantTags = [...spans.map(({ tag }) => tag), ...fallback.map(({ tag }) => tag)];
+  const inlineTags = [...new Set(spans.map(({ tag }) => tag))];
+  const fallback = notes.filter(({ tag }) => !inlineTags.includes(tag));
+  const relevantTags = [...inlineTags, ...fallback.map(({ tag }) => tag)];
   const summary = assessment ? [[
     "Quick assessment",
     `Naturalness: ${assessment.naturalness.charAt(0).toUpperCase()}${assessment.naturalness.slice(1)}`,
@@ -218,5 +221,8 @@ export const render = (reply: Reply, counts?: Readonly<Record<string, number>>):
     `Errors: ${assessment.errorCount}`,
     recurrence(relevantTags, counts),
   ].join(" · ")] : [];
-  return [...summary, marked, ...fallback.map(({ tag, remark }) => `· [${tag}] ${remark}`)].join("\n");
+  return {
+    message: [...summary, marked, ...fallback.map(({ tag, remark }) => `· [${tag}] ${remark}`)].join("\n"),
+    inlineTags,
+  };
 };

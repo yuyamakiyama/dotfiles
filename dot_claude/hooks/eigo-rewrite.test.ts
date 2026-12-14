@@ -251,17 +251,18 @@ describe("verdict and render", () => {
         { tag: "preposition", remark: 'Use during for a period of time' },
       ],
     };
-    expect(render(reply)).toBe(
+    expect(render(reply).message).toBe(
       'Does the bakery sell rye bread during the winter?\n· [verb-form] Use the base verb after does\n· [preposition] Use during for a period of time',
     );
-    expect(render({ rewrite: "Fix the test.", notes: [] })).toBe(
-      "Fix the test.",
-    );
+    expect(render({ rewrite: "Fix the test.", notes: [] })).toEqual({
+      message: "Fix the test.",
+      inlineTags: [],
+    });
   });
 });
 
 describe("quick assessment and inline changes", () => {
-  const assessment = { naturalness: "fair", tone: "direct", errorCount: 2 };
+  const assessment = { naturalness: "fair", tone: "direct", errorCount: 2 } satisfies NonNullable<Reply["assessment"]>;
   const payload = {
     rewrite: "Does the bakery sell rye bread during the winter?",
     notes: [
@@ -270,7 +271,7 @@ describe("quick assessment and inline changes", () => {
     ],
     assessment,
     changes: [{ text: "sell", tag: "verb-form" }],
-  };
+  } satisfies Reply;
 
   test("requests original-text ratings and exact spans in a plain rewrite", () => {
     const text = instruction("can you tell me what this does", []);
@@ -287,7 +288,7 @@ describe("quick assessment and inline changes", () => {
     expect(enforce(parsed, [])).toEqual(payload);
   });
 
-  test.each([
+  test.each<unknown>([
     { ...assessment, naturalness: "almost perfect" },
     { ...assessment, tone: "direct\n**injected**" },
     { ...assessment, tone: "direct and polite with extra text" },
@@ -327,15 +328,29 @@ describe("quick assessment and inline changes", () => {
     }));
     if (!parsed) throw new Error("missing reply");
     const output = render(enforce(parsed, []), { article: 1, "verb-form": 3, preposition: 2, tense: 99 });
-    expect(output).toBe(
+    expect(output.message).toBe(
       "Quick assessment · Naturalness: Fair · Tone: direct · Errors: 2 · verb-form: 3 in 30 days\n" +
       "Does the bakery **sell** [verb-form] **rye bread** [countability] **during the winter** [preposition]?\n" +
       "· [article] Use the definite article",
     );
-    expect(output.split("\n")[1]?.replace(/\*\*(.*?)\*\* \[[a-z-]+\]/g, "$1")).toBe(payload.rewrite);
+    expect(output.message.split("\n")[1]?.replace(/\*\*(.*?)\*\* \[[a-z-]+\]/g, "$1")).toBe(payload.rewrite);
+    expect(output.inlineTags).toEqual(["verb-form", "countability", "preposition"]);
   });
 
-  test.each([
+  test("reports each rendered tag once in first occurrence order", () => {
+    const result = render({
+      rewrite: "Does the bakery sell rye bread and bake pies?",
+      notes: [],
+      changes: [
+        { text: "bake", tag: "verb-form" },
+        { text: "rye bread", tag: "countability" },
+        { text: "sell", tag: "verb-form" },
+      ],
+    });
+    expect(result.inlineTags).toEqual(["verb-form", "countability"]);
+  });
+
+  test.each<[string, string, string[]]>([
     ["repeated", "Does the bakery sell rye bread and sell pies?", ["sell"]],
     ["partial word", "Does the bakery sell rye bread?", ["sel"]],
     ["different case", "Does the bakery sell rye bread?", ["Sell"]],
@@ -346,15 +361,18 @@ describe("quick assessment and inline changes", () => {
       rewrite,
       notes: [{ tag: "verb-form", remark: "Use the base verb after does" }],
       changes: candidates.map((text) => ({ text, tag: "verb-form" })),
-    })).toBe(`${rewrite}\n· [verb-form] Use the base verb after does`);
+    })).toEqual({
+      message: `${rewrite}\n· [verb-form] Use the base verb after does`,
+      inlineTags: [],
+    });
   });
 
   test("distinguishes zero occurrences, unavailable history, and no pattern", () => {
     const parsed = parseReply(JSON.stringify(payload));
     if (!parsed) throw new Error("missing reply");
-    expect(render(parsed, {})).toContain("article: 0 in 30 days");
-    expect(render(parsed, { article: 4, "verb-form": 4 })).toContain("article: 4 in 30 days");
-    expect(render(parsed)).toContain("history unavailable");
-    expect(render({ ...parsed, changes: [], notes: [] }, {})).toContain("no pattern");
+    expect(render(parsed, {}).message).toContain("article: 0 in 30 days");
+    expect(render(parsed, { article: 4, "verb-form": 4 }).message).toContain("article: 4 in 30 days");
+    expect(render(parsed).message).toContain("history unavailable");
+    expect(render({ ...parsed, changes: [], notes: [] }, {}).message).toContain("no pattern");
   });
 });
