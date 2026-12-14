@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendLog, type LogEntry } from "./eigo-store.ts";
 import { makeStub } from "./eigo-testing.ts";
 
 const script = join(import.meta.dir, "eigo-prompt.ts");
@@ -17,10 +18,12 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const fence = "```";
 const typed = "can you explain why the nightly job take so long to finish";
-const good = JSON.stringify({
+const correction = {
   rewrite: "Can you explain why the nightly job takes so long to finish?",
   notes: [{ tag: "verb-form", remark: 'use "takes" with a singular subject' }],
-});
+};
+const good = JSON.stringify(correction);
+const assessment = { naturalness: "fair", tone: "direct", errorCount: 1 };
 const shown =
   'Can you explain why the nightly job takes so long to finish?\n· [verb-form] use "takes" with a singular subject';
 
@@ -137,6 +140,60 @@ describe("shows and logs", () => {
     expect(t.log()[0].host).toBe("codex");
   });
 
+  test("shows a marked rewrite with previous same-host frequency and logs the plain correction", async () => {
+    const secret = ["gh", "p_", "a1B2c3D4".repeat(4)].join("");
+    const t = setup("assessed", {
+      reply: JSON.stringify({
+        ...correction,
+        assessment,
+        changes: [
+          { text: "takes", tag: "verb-form" },
+          { text: secret, tag: "article" },
+        ],
+      }),
+    });
+    const prior: LogEntry = {
+      host: "codex",
+      kind: "polish",
+      time: "2027-01-03T00:00:00.000Z",
+      session: "previous",
+      typed: "HISTORY_SENTINEL_TYPED",
+      rewrite: "HISTORY_SENTINEL_REWRITE",
+      notes: [{ tag: "verb-form", remark: "HISTORY_SENTINEL_NOTE" }],
+      outcome: "changed",
+      ms: 0,
+    };
+    appendLog(t.data, prior);
+    appendLog(t.data, { ...prior, time: "2026-12-06T00:00:00.000Z" });
+    appendLog(t.data, { ...prior, time: "2026-12-05T23:59:59.999Z" });
+    appendLog(t.data, { ...prior, host: "claude" });
+
+    const { stdout, stderr, exitCode } = await t.hook(["codex"], input(typed));
+    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
+    const output = JSON.parse(stdout);
+    expect(Object.keys(output)).toEqual(["systemMessage"]);
+    expect(output.systemMessage.split("\n")[0]).toBe(
+      "Quick assessment · Naturalness: Fair · Tone: direct · Errors: 1 · verb-form: 2 in 30 days",
+    );
+    expect(output.systemMessage).toContain(
+      "Can you explain why the nightly job **takes** [verb-form] so long to finish?",
+    );
+    expect(stdout).not.toContain(secret);
+    const sidecarInput = readFileSync(t.stub.stdin, "utf8");
+    expect(sidecarInput).not.toContain("HISTORY_SENTINEL");
+    expect(sidecarInput).not.toContain("verb-form: 2 in 30 days");
+    expect(t.log().at(-1)).toEqual({
+      ...correction,
+      time: expect.any(String),
+      host: "codex",
+      session: "sess-1",
+      kind: "prompt",
+      typed,
+      ms: expect.any(Number),
+      outcome: "changed",
+    });
+  });
+
   test("the focus patterns lead the instruction and focus.json is created", async () => {
     const t = setup("focus", { reply: good });
     await t.hook(["claude"], input(typed));
@@ -150,22 +207,26 @@ describe("shows and logs", () => {
 describe("silent but logged", () => {
   test.each([
     [
-      "ok when the rewrite equals the typed text",
+      "ok when the rewrite equals the typed text even with assessment metadata",
       {
         reply: JSON.stringify({
           rewrite:
             "Can you explain why the nightly job take so long to finish?",
           notes: [],
+          assessment,
+          changes: [{ text: "take", tag: "verb-form" }],
         }),
       },
       "ok",
     ],
     [
-      "dropped when a question becomes a command",
+      "dropped when a question becomes a command even with assessment metadata",
       {
         reply: JSON.stringify({
           rewrite: "Explain why the nightly job takes so long to finish.",
           notes: [],
+          assessment,
+          changes: [{ text: "takes", tag: "verb-form" }],
         }),
       },
       "dropped",
@@ -320,6 +381,16 @@ describe("privacy and output", () => {
     expect(await t.hook(["claude"], input(typed))).toEqual(silent);
     expect(t.log()).toMatchObject([{ rewrite: "", outcome: "dropped" }]);
     expect(JSON.stringify(t.log())).not.toContain(secret);
+  });
+
+  test("a secret-looking assessment tone is withheld while the safe correction is shown", async () => {
+    const tone = ["s", "k-", "abcde".repeat(4)].join("");
+    const t = setup("secret-assessment", {
+      reply: JSON.stringify({ ...correction, assessment: { ...assessment, tone } }),
+    });
+    const output = await t.hook(["claude"], input(typed));
+    expect(JSON.parse(output.stdout)).toEqual({ systemMessage: shown });
+    expect(JSON.stringify(t.log())).not.toContain(tone);
   });
 
   test("secret-looking notes are filtered before logging and display", async () => {
