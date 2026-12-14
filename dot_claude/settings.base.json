@@ -110,6 +110,11 @@
             "type": "command",
             "command": "bun ~/.claude/hooks/stale-plugin-hooks.ts",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bun ~/.claude/hooks/eigo-prompt.ts claude",
+            "timeout": 10
           }
         ]
       }
