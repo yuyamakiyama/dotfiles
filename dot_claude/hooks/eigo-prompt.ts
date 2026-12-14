@@ -7,9 +7,11 @@ import { looksSecret, skipReason, typedText } from "./eigo-text.ts";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const eigoMarker = /<[ \t]*\/?[ \t]*eigo\b/i;
+
 const codexCoachingPrompt = (prompt: string): string | undefined => {
-  const lines = prompt.split(/\r\n|[\r\n\u2028\u2029]/);
-  if (lines.length === 1) return prompt;
+  const lines = prompt.split(/\r\n|[\r\n\v\f\u0085\u2028\u2029]/);
+  if (lines.length === 1) return prompt.trimStart().search(eigoMarker) === 0 ? undefined : prompt;
 
   const opening = lines.findIndex((line) => line.trim() !== "");
   if (lines[opening]?.trim() !== "<eigo>") return undefined;
@@ -17,7 +19,7 @@ const codexCoachingPrompt = (prompt: string): string | undefined => {
   if (closing === -1) return undefined;
 
   const selection = lines.slice(opening + 1, closing).join("\n");
-  return /<[ \t]*\/?[ \t]*eigo\b/i.test(selection) ? undefined : selection;
+  return eigoMarker.test(selection) ? undefined : selection;
 };
 
 const run = async (raw: string, hostArg: unknown, env: Env): Promise<string | undefined> => {

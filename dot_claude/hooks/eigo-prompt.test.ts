@@ -278,6 +278,9 @@ describe("privacy and output", () => {
       `${typed}\r\nA sample paragraph shows how the clock ticks.`,
     ],
     ["unmarked CR", `${typed}\rA sample paragraph shows how the clock ticks.`],
+    ["unmarked NEXT LINE", `${typed}\u0085A sample paragraph shows how the clock ticks.`],
+    ["unmarked vertical tab", `${typed}\vA sample paragraph shows how the clock ticks.`],
+    ["unmarked form feed", `${typed}\fA sample paragraph shows how the clock ticks.`],
     [
       "unmarked line separator",
       `${typed}\u2028A sample paragraph shows how the clock ticks.`,
@@ -313,7 +316,7 @@ describe("privacy and output", () => {
     expect(`${sent}${stored}${result.stdout}`).not.toContain("SENTINEL");
   });
 
-  test.each(["\n", "\r\n", "\r"])(
+  test.each(["\n", "\r\n", "\r", "\u0085", "\v", "\f"])(
     "coaches only the marked portion of a Codex prompt with %j line breaks",
     async (newline) => {
       const t = setup("marked-codex", { reply: good });
@@ -339,7 +342,17 @@ describe("privacy and output", () => {
     },
   );
 
+  test("coaches a single-line Codex prompt that mentions the Eigo tag", async () => {
+    const t = setup("codex-mention", { reply: good });
+    const prompt = "can you explain how the <eigo> tag works for a regular prompt";
+    await t.hook(["codex"], input(prompt));
+    expect(readFileSync(t.stub.stdin, "utf8")).toContain(prompt);
+    expect(t.log()).toMatchObject([{ host: "codex", typed: prompt }]);
+  });
+
   test.each([
+    ["one-line opening and closing markers", `<eigo>${typed}</eigo> A sample paragraph shows how the clock ticks.`],
+    ["one-line opening marker only", `  <EIGO> ${typed} A sample paragraph shows how the clock ticks.`],
     ["empty", "<eigo>\n \n</eigo>\nA sample paragraph shows how the clock ticks."],
     ["unclosed", `<eigo>\n${typed}`],
     ["opening marker after prose", `${typed}\n<eigo>\n${typed}\n</eigo>`],
