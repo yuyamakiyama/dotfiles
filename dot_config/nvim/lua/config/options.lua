@@ -6,3 +6,5 @@ vim.opt.spell = false
 vim.opt.autowriteall = true
 vim.opt.wrap = true
 vim.g.root_spec = { "cwd" }
+vim.opt.ignorecase = true
+vim.opt.smartcase = false
