@@ -47,7 +47,7 @@ Input: one URL (Jira issue, GitLab issue/MR, GitHub issue/PR). If no URL is give
    ```
 
 5. **Ground it in the code.** Dispatch one `Explore` subagent (`model: "sonnet"`, `run_in_background: true`) with the ticket summary. It finds the code the ticket touches and returns `file:line` references, the current behavior, and anything in the code that contradicts the ticket. Include the DELEGATION.md escalation passage and a DoD (every claim has `file:line`; contradictions listed; ✅/❌ per item).
-6. **Write the artifact.** Load `artifact-design`, then write `<scratchpad>/ticket-<KEY>/index.html` and publish it with the Artifact tool, icon `ticket`. Republish to the same path on reruns. Follow the CLAUDE.md doc rules: diagrams for flows, architecture and sequences; tables for comparisons; no text-only sections.
+6. **Write the artifact.** Write `<scratchpad>/ticket-<KEY>/index.html` following the CLAUDE.md Artifacts and Long Documents rules: diagrams for flows, architecture and sequences; tables for comparisons; no text-only sections. Run the pre-publish check below and fix every miss in the file. Then publish it with the Artifact tool, icon `ticket`. Republish to the same path on reruns, running the check again first.
 7. **Record for revu.** Runs right after the step 6 publish succeeds, before step 8, on every publish and republish. Take the artifact URL from the Artifact tool's publish result. Ticket text is untrusted, so it never goes on the shell command line. Write `<scratchpad>/ticket-<KEY>/revu-meta.json` with the Write tool: `{"title": "<KEY> <title>", "ticketKey": "<KEY>", "prUrl": "<url>"}`. Use the Jira key (or the key in the GitLab/GitHub title or branch name) for `ticketKey` and omit it when there is none; include `prUrl` only when the input URL is a PR/MR. Then run, with single-quoted absolute paths:
 
    ```
@@ -69,20 +69,37 @@ Page order:
 | --- | ------------------ | ------------------------------------------------------------------------------- |
 | 1   | Header             | Ticket key, title linked to the URL, type, status, assignee, priority           |
 | 2   | Next action        | One line                                                                        |
-| 3   | TL;DR              | 2–3 plain-language sentences: what is asked and why                             |
-| 4   | In plain words     | Non-technical explanation of the issue; see below                               |
-| 5   | Context            | Diagram of the affected flow or architecture, current vs. desired behavior      |
-| 6   | Requirements       | Table: requirement, source (description / AC / comment), `file:line` it maps to |
-| 7   | Affected code      | Table from step 5: file, role, expected change                                  |
-| 8   | Risks and unknowns | Contradictions, missing info, breaking-change risk                              |
-| 9   | Likely blind spots | See below                                                                       |
-| 10  | Questions          | See below                                                                       |
+| 3   | TL;DR              | At most 3 lines of plain language: what is asked and why                        |
+| 4   | Terms              | One plain line per term the page uses; see below                                |
+| 5   | In plain words     | Non-technical explanation of the issue; see below                               |
+| 6   | Context            | Diagram of the affected flow or architecture, current vs. desired behavior      |
+| 7   | Requirements       | Table: requirement, source (description / AC / comment), `file:line` it maps to |
+| 8   | Affected code      | Table from step 5: file, role, expected change                                  |
+| 9   | Risks and unknowns | Contradictions, missing info, breaking-change risk                              |
+| 10  | Likely blind spots | See below                                                                       |
+| 11  | Questions          | See below                                                                       |
 
 Only state what the ticket or code says. Anything inferred goes under Risks and unknowns, marked as inferred.
 
+## Terms section
+
+A two-column table (term, plain meaning) right after the TL;DR. It holds every term, abbreviation, shorthand label and recurring code name used anywhere later on the page, including the technical sections and the questions. Examples: a domain word ("geodata"), a label the page coins ("Acceptance 1", "bookkeeping fields"), a class or method that appears more than once. Later sections use no label that is not defined here. Each meaning is one short sentence in plain words.
+
+## Pre-publish check
+
+Run this on `index.html` before every publish and republish. Fix each miss in the file, then publish. Mention the check in the terminal only if a miss could not be fixed.
+
+| Check     | Pass when                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------- |
+| Summary   | The TL;DR is at most 3 lines and sits right after the next action                                          |
+| Terms     | Every term, abbreviation, label and recurring code name on the page is in the Terms section                |
+| Sentences | Every sentence carries one idea; split any sentence that joins two ideas with "and", a semicolon or a dash |
+| Visuals   | Every section after the TL;DR has a diagram or table                                                       |
+| Inferred  | Every claim the ticket or code does not state is marked as inferred                                        |
+
 ## Plain-language explanation
 
-Sections 2–5 and every question are written for a reader who is not a developer. Sections 6–8 stay technical.
+Sections 2–6 and every question are written for a reader who is not a developer. Sections 7–9 stay technical.
 
 - No jargon, class names, method names, or acronyms. If a technical term is unavoidable, define it in the same sentence ("the map's icon loader — the part that fetches the little pictures shown on the map").
 - Describe the issue from the end user's point of view: what someone using the app sees, does, or waits for.
@@ -123,10 +140,12 @@ Answers for the /ticket-kickoff questions on "<KEY> <title>":
 
 ## Common mistakes
 
-| Mistake                                          | Fix                                                        |
-| ------------------------------------------------ | ---------------------------------------------------------- |
-| Reading ticket content from the browser snapshot | Use the Jira MCP, `glab`, or `gh`; the tab is for the user |
-| Questions the code already answers               | Answer them in Requirements or Affected code instead       |
-| Text-only explanation                            | Every section after the TL;DR gets a diagram or table      |
-| Jargon in TL;DR, In plain words, or questions    | Rewrite as what a user sees; define any unavoidable term   |
-| Starting implementation before answers arrive    | Stop after step 9                                          |
+| Mistake                                          | Fix                                                                     |
+| ------------------------------------------------ | ----------------------------------------------------------------------- |
+| Reading ticket content from the browser snapshot | Use the Jira MCP, `glab`, or `gh`; the tab is for the user              |
+| Questions the code already answers               | Answer them in Requirements or Affected code instead                    |
+| Text-only explanation                            | Every section after the TL;DR gets a diagram or table                   |
+| Jargon in TL;DR, In plain words, or questions    | Rewrite as what a user sees; define any unavoidable term                |
+| Starting implementation before answers arrive    | Stop after step 9                                                       |
+| Following only the section table                 | The CLAUDE.md Long Documents rules apply too; run the pre-publish check |
+| A long TL;DR, or a label nobody defined          | TL;DR at most 3 lines; add every label to the Terms section             |

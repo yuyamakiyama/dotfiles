@@ -33,7 +33,7 @@ Run steps 1 and 2 in parallel.
 
    REJECTED findings go to `rejected`, each with a reason.
 
-4. **Report.** Write `plainSummary` and `glossary` yourself, following explain-simply's plain-words rules: short words, short sentences, the effect users see, numbers over adjectives, and a glossary entry for every jargon word used in `plainSummary` or any `plain`. Write `<scratchpad>/pr-review-<target>/findings.json` following `~/.claude/skills/pr-review/schema.md`. Run `bun ~/.claude/skills/pr-review/scripts/render.ts <findings.json> <report.html>`. If it exits 1, fix the data and run it again. Then publish `report.html` with the Artifact tool. If ToolSearch finds no Artifact tool, skip the publish, keep `report.html`, and go to step 8 without an artifact URL:
+4. **Report.** Write `plainSummary` and `glossary` yourself, following explain-simply's plain-words rules: short words, short sentences, the effect users see, numbers over adjectives, and a glossary entry for every term, abbreviation and recurring code name used anywhere in the report (`plainSummary`, any `plain`, finding titles, flows and fix options). Keep `plainSummary` to at most 3 lines. Write `<scratchpad>/pr-review-<target>/findings.json` following `~/.claude/skills/pr-review/schema.md`. Run `bun ~/.claude/skills/pr-review/scripts/render.ts <findings.json> <report.html>`. If it exits 1, fix the data and run it again. Run the pre-publish check below on `report.html`, fix the data for every miss, and render again. Then publish `report.html` with the Artifact tool. If ToolSearch finds no Artifact tool, skip the publish, keep `report.html`, and go to step 8 without an artifact URL:
    - **Same session rerun:** republish the same file path; the URL stays.
    - **Earlier review exists:** compute the review key: the PR/MR URL (resolved as in step 8), or with no PR/MR, `<git remote get-url origin>#<branch>`. Read `~/.local/share/pr-review/artifacts.json` with the Read tool (a JSON object of key → artifact URL; a missing file means no entry). If the key has a URL, `read` it, then publish with `url` set to it and no `icon`, so the existing artifact is updated in place. If the read or publish is refused because the artifact was deleted or is not writable, fall through to a new publish.
    - **Otherwise:** publish a new artifact with icon `code`.
@@ -72,9 +72,19 @@ Report each finding as: `file:line`, severity (critical/high/medium/low), catego
 
 `template.html` holds all layout, CSS and JS. `render.ts` validates the data and injects it. `schema.md` defines every field. Never hand-write report HTML or edit the template during a review.
 
-Page order: header → next action → "In plain words" panel → numbers → charts → verification funnel → findings (one block per finding: plain-words line, flow, details, fix plan, with a per-finding "Copy prompt" button) → fix prompt → rejected → filtered out → glossary (hidden when empty). With zero findings, a "No findings" panel replaces charts and findings.
+Page order: header → next action → "In plain words" panel → glossary (hidden when empty) → numbers → charts → verification funnel → findings (one block per finding: plain-words line, flow, details, fix plan, with a per-finding "Copy prompt" button) → fix prompt → rejected → filtered out. With zero findings, a "No findings" panel replaces charts and findings.
 
 To change the design, edit `template.html` and re-run `render.ts` on a saved `findings.json`. The design derives from visual-explainer v0.12.0 (MIT, see `visual-explainer/LICENSE`).
+
+## Pre-publish check
+
+Run this on the rendered `report.html` before every publish and republish, so the report follows the CLAUDE.md Long Documents rules. Fix each miss in `findings.json`, render again, then publish. Mention the check in the terminal only if a miss could not be fixed.
+
+| Check     | Pass when                                                                                                   |
+| --------- | ----------------------------------------------------------------------------------------------------------- |
+| Summary   | `plainSummary` is at most 3 lines                                                                           |
+| Terms     | Every term, abbreviation and recurring code name in the report has a `glossary` entry                       |
+| Sentences | Every sentence in `plainSummary`, `plain` and option descriptions carries one idea; split any that join two |
 
 ## Common mistakes
 
@@ -88,3 +98,4 @@ To change the design, edit `template.html` and re-run `render.ts` on a saved `fi
 | A new artifact URL for a PR already reviewed              | Look up `~/.local/share/pr-review/artifacts.json` first (step 4)          |
 | Printing the full findings list in the terminal           | Put it in the artifact; the terminal gets the next action and counts only |
 | Code names or jargon in plain text with no glossary entry | Rewrite in everyday words, or add a glossary entry                        |
+| Publishing without the pre-publish check                  | Run it on every publish; the CLAUDE.md Long Documents rules apply         |

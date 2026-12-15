@@ -1841,9 +1841,9 @@
         }
 
         /* ---------- assemble ---------- */
-        var parts = [pageHeader(), nextAction(), plainPanel(), numbers()]
+        var parts = [pageHeader(), nextAction(), plainPanel(), glossarySection(), numbers()]
           .concat(hasFindings ? [charts()] : [])
-          .concat([funnel(), hasFindings ? findingsSection() : noFindings(), rejectedSection(), filteredSection(), glossarySection()])
+          .concat([funnel(), hasFindings ? findingsSection() : noFindings(), rejectedSection(), filteredSection()])
           .filter(function (node) { return node !== null; });
         var main = document.getElementById("cr-main");
         parts.forEach(function (node) { main.appendChild(node); });
