@@ -60,11 +60,13 @@ const generatedPrefixes = [
   "You are execution-only.",
   "Base directory for this skill",
   "[Artifact comment sent to Claude]",
+  "Do not call any tools and do not continue the task",
+  "[Your SOUL.md was updated",
 ];
 
 export const isGenerated = (prompt: string): boolean =>
   generatedPrefixes.some((prefix) => prompt.trimStart().startsWith(prefix)) ||
-  /<(?:task-notification|system-reminder|teammate-message|cross-session-message|command-name>|command-message>|local-command-stdout>|local-command-caveat>)/.test(prompt) ||
+  /<(?:task-notification|system-reminder|teammate-message|cross-session-message|command-name>|command-message>|local-command-stdout>|local-command-caveat>|send_user_message_question_reply>)/.test(prompt) ||
   /^[\t ]*\[Orca[: ]/m.test(prompt);
 
 const secretPatterns = [

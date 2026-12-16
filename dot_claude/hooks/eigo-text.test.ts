@@ -192,6 +192,9 @@ describe("isGenerated", () => {
     '<cross-session-message from="worker">done</cross-session-message>',
     "<command-name>/clear</command-name>",
     "[Orca: this came from your owner.] continue with the next step",
+    "Do not call any tools and do not continue the task. Write the message the user is most likely to send you next.",
+    "[Your SOUL.md was updated; this replaces your earlier standing instructions.] I help the owner understand the team.",
+    '<send_user_message_question_reply> [{"answer":"both","question":"Do you need this from home too?"}] </send_user_message_question_reply>',
   ])("%s", (p) => {
     expect(isGenerated(p)).toBe(true);
   });
