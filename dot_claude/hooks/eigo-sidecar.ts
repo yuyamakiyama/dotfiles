@@ -13,7 +13,7 @@ export type SidecarResult =
   | { readonly ok: true; readonly text: string; readonly ms: number }
   | { readonly ok: false; readonly ms: number };
 
-export const TIMEOUT_MS: Readonly<Record<Host, number>> = { claude: 6000, codex: 8000 };
+export const TIMEOUT_MS: Readonly<Record<Host, number>> = { claude: 10000, codex: 10000 };
 
 export const sidecarCommand = (
   host: Host,

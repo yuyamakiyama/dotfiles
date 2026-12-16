@@ -35,7 +35,7 @@ describe("sidecarCommand", () => {
     expect(c.stdin).toBeUndefined();
     expect(c.outFile).toBeUndefined();
     expect(c.cwd).toBe("/d/sidecar-cwd");
-    expect(c.timeoutMs).toBe(6000);
+    expect(c.timeoutMs).toBe(10000);
   });
   test("codex: the exact argv", () => {
     const c = sidecarCommand("codex", "INSTR", "/d", {});
@@ -64,8 +64,8 @@ describe("sidecarCommand", () => {
     ]);
     expect(c.stdin).toBe("INSTR");
     expect(c.cwd).toBe("/d/sidecar-cwd");
-    expect(c.timeoutMs).toBe(8000);
-    expect(TIMEOUT_MS).toEqual({ claude: 6000, codex: 8000 });
+    expect(c.timeoutMs).toBe(10000);
+    expect(TIMEOUT_MS).toEqual({ claude: 10000, codex: 10000 });
   });
   test("vendor boundary: neither command names the other vendor", () => {
     const claude = sidecarCommand("claude", "I", "/d", {})

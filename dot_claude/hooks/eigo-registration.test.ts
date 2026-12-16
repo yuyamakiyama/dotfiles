@@ -48,7 +48,7 @@ describe("Claude Code", () => {
     expect(groups[0].hooks[4]).toEqual({
       type: "command",
       command: "bun ~/.claude/hooks/eigo-prompt.ts claude",
-      timeout: 10,
+      timeout: 12,
     });
   });
 
