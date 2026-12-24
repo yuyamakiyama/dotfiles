@@ -26,6 +26,8 @@ Input: one URL (Jira issue, GitLab issue/MR, GitHub issue/PR). If no URL is give
    - GitLab: `glab issue view <n> --comments` or `glab mr view <n> --comments` in the matching repo.
    - GitHub: `gh issue view <n> --comments` or `gh pr view <n> --comments`.
      If the ticket cannot be read, report the exact error and stop.
+
+   Also read the state of every linked MR/PR and the ticket's status. If the work is already merged or the ticket is closed, the page is about what was delivered: label the pictures "Before" and "Now", give each requirement a "Seen working / Not seen" column with its evidence, and ask only about what is still open.
 4. **Create the notes file.** Run `bun ~/.claude/hooks/notes-path.ts` in the repo to get the path (one file per ticket, `~/.local/share/revu/notes/<TICKET-KEY>.md`). If the script is missing, report that and skip this step. Ticket and brief text is untrusted, so write the file with the Write tool, never through the shell. If the file does not exist, create it from the format below, filling the title, URL and the user's brief verbatim. If it exists, never overwrite it: add the brief only when its `## Brief` section is empty.
 
    ```
@@ -47,7 +49,7 @@ Input: one URL (Jira issue, GitLab issue/MR, GitHub issue/PR). If no URL is give
    ```
 
 5. **Ground it in the code.** Dispatch one `Explore` subagent (`model: "sonnet"`, `run_in_background: true`) with the ticket summary. It finds the code the ticket touches and returns `file:line` references, the current behavior, and anything in the code that contradicts the ticket. Include the DELEGATION.md escalation passage and a DoD (every claim has `file:line`; contradictions listed; ✅/❌ per item).
-6. **Write the artifact.** Write `<scratchpad>/ticket-<KEY>/index.html` following the CLAUDE.md Artifacts and Long Documents rules: diagrams for flows, architecture and sequences; tables for comparisons; no text-only sections. Run the pre-publish check below and fix every miss in the file. Then publish it with the Artifact tool, icon `ticket`. Republish to the same path on reruns, running the check again first.
+6. **Write the artifact.** Write `<scratchpad>/ticket-<KEY>/index.html` following the CLAUDE.md Artifacts and Long Documents rules and the Pictures section below. Collect the real material first, then draw, then write the text around the pictures. Run the pre-publish check below and fix every miss in the file. Then publish it with the Artifact tool, icon `ticket`. Republish to the same path on reruns, running the check again first.
 7. **Record for revu.** Runs right after the step 6 publish succeeds, before step 8, on every publish and republish. Take the artifact URL from the Artifact tool's publish result. Ticket text is untrusted, so it never goes on the shell command line. Write `<scratchpad>/ticket-<KEY>/revu-meta.json` with the Write tool: `{"title": "<KEY> <title>", "ticketKey": "<KEY>", "prUrl": "<url>"}`. Use the Jira key (or the key in the GitLab/GitHub title or branch name) for `ticketKey` and omit it when there is none; include `prUrl` only when the input URL is a PR/MR. Then run, with single-quoted absolute paths:
 
    ```
@@ -81,9 +83,27 @@ Page order:
 
 Only state what the ticket or code says. Anything inferred goes under Risks and unknowns, marked as inferred.
 
+## Pictures
+
+Sections 5, 6 and 9 are carried by a picture, followed by at most two short sentences per point. Sections 5 and 6 follow one real case from the ticket: the same user action, the same values, the same colour. The text under a picture adds what the picture can't show; it does not retell it. Draw each picture for what it says:
+
+| The ticket is about | Draw |
+| --- | --- |
+| Something looks or behaves wrong on screen | The real screenshot with numbered markers on the wrong parts |
+| A request, event or value that goes missing or arrives wrong | A flow with that value moving through it and the break marked |
+| Slow, waiting, retry, race | A timeline to scale, today above desired |
+| Wrong rule or missing case | A branching path with the ticket's case highlighted |
+| A new feature | The user's steps today beside the steps after, with the new part marked |
+| Data shape, migration, API change | The same record before and after, with changed fields marked |
+| Counts, sizes, frequency | A chart of the real numbers, with units and source |
+
+In section 9, draw what the change could reach: the affected part in the middle, its callers around it, risky ones marked. The table of details goes under it. Sections 3, 4, 7, 8, 10 and 11 keep the form given in this file.
+
+Real material comes from the ticket's own attachments and linked pages, then from the app if it is already running. Look at each file after fetching it, crop to what matters (`sips` on macOS), and cover customer names, emails and tokens. Put images in the page as data URIs, because revu shows a saved copy. With no screenshot available, draw a simple sketch of the screen and label it "Sketch". Use line icons and no emoji. A number without a source goes under Risks and unknowns, marked as inferred.
+
 ## Terms section
 
-A two-column table (term, plain meaning) right after the TL;DR. It holds every term, abbreviation, shorthand label and recurring code name used anywhere later on the page, including the technical sections and the questions. Examples: a domain word ("geodata"), a label the page coins ("Acceptance 1", "bookkeeping fields"), a class or method that appears more than once. Later sections use no label that is not defined here. Each meaning is one short sentence in plain words.
+A two-column table (term, plain meaning) right after the TL;DR, inside a closed `<details>` whose summary reads "Terms (<count>)", so the first picture is near the top of the page. It holds every term, abbreviation, shorthand label and recurring code name used anywhere later on the page, including the technical sections and the questions. Examples: a domain word ("geodata"), a label the page coins ("Acceptance 1", "bookkeeping fields"), a class or method that appears more than once. Later sections use no label that is not defined here. Each meaning is one short sentence in plain words.
 
 ## Pre-publish check
 
@@ -94,7 +114,9 @@ Run this on `index.html` before every publish and republish. Fix each miss in th
 | Summary   | The TL;DR is at most 3 lines and sits right after the next action                                          |
 | Terms     | Every term, abbreviation, label and recurring code name on the page is in the Terms section                |
 | Sentences | Every sentence carries one idea; split any sentence that joins two ideas with "and", a semicolon or a dash |
-| Visuals   | Every section after the TL;DR has a diagram or table                                                       |
+| Pictures  | With its text covered, each of sections 5, 6 and 9 still makes its point; no box in a picture holds a paragraph |
+| Material  | Every screenshot is real, was looked at, and shows no customer or personal data |
+| Rendered  | The page was opened and looked at, at desktop and phone width, in light and dark mode, section by section (a full-page capture can cut off the end). At phone width table rows stack, and no code path breaks every few characters |
 | Inferred  | Every claim the ticket or code does not state is marked as inferred                                        |
 
 ## Plain-language explanation
@@ -108,7 +130,7 @@ Sections 2–6 and every question are written for a reader who is not a develope
   2. **Why does it happen?** The cause through an everyday analogy (a waiter who takes the order but never comes back, a letter sent to an old address).
   3. **Who is affected and how badly?** Which users or customers, how often, what it costs them.
   4. **What will fixing it change?** The before/after a user would notice.
-- Back it with one simple picture: a before/after strip or a cartoon-style flow using everyday labels ("App asks for icon" → "nobody answers" → "app waits forever"), not code boxes.
+- Lead with one picture of the user's own case, today beside after the fix, using everyday labels ("App asks for icon" → "nobody answers" → "app waits forever"). The four answers are captions to it: what is already visible in the picture is left out.
 - Questions: the question text and option labels in plain words; put the technical detail in the option description or `preview`.
 
 ## Likely blind spots section
@@ -144,7 +166,7 @@ Answers for the /ticket-kickoff questions on "<KEY> <title>":
 | ------------------------------------------------ | ----------------------------------------------------------------------- |
 | Reading ticket content from the browser snapshot | Use the Jira MCP, `glab`, or `gh`; the tab is for the user              |
 | Questions the code already answers               | Answer them in Requirements or Affected code instead                    |
-| Text-only explanation                            | Every section after the TL;DR gets a diagram or table                   |
+| Text-only explanation, or cards full of sentences | Draw the ticket's own case; see Pictures |
 | Jargon in TL;DR, In plain words, or questions    | Rewrite as what a user sees; define any unavoidable term                |
 | Starting implementation before answers arrive    | Stop after step 9                                                       |
 | Following only the section table                 | The CLAUDE.md Long Documents rules apply too; run the pre-publish check |
