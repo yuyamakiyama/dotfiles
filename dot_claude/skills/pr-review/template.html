@@ -837,13 +837,16 @@
         color: var(--text-dim);
         font-style: italic;
       }
-      .prompt-panel {
+      .prompt-panel,
+      .review-comment {
         display: grid;
         gap: var(--s-3);
+        min-width: 0;
+      }
+      .prompt-panel {
         margin-top: var(--s-7);
         padding-top: var(--s-5);
         border-top: 1px solid var(--border);
-        min-width: 0;
       }
       .prompt-head {
         display: flex;
@@ -1724,6 +1727,7 @@
                 var sel = window.getSelection();
                 sel.removeAllRanges();
                 sel.addRange(range);
+                if (document.execCommand("copy")) { say("Copied"); return; }
               } catch (e2) {}
               say("Press ⌘C");
             }
@@ -1770,6 +1774,16 @@
           return el("div", { class: "prompt-actions finding-copy" }, ctl.btn, ctl.status);
         }
 
+        function reviewComment(f) {
+          if (typeof f.reviewComment !== "string" || f.reviewComment.trim() === "") return null;
+          var draft = el("pre", { class: "prompt", tabindex: "0", "aria-label": "Draft review comment" }, f.reviewComment);
+          var ctl = copyControl("Copy comment", function () { return f.reviewComment; }, draft);
+          return el("div", { class: "review-comment" },
+            el("div", { class: "prompt-head" }, el("h4", {}, "Draft review comment"),
+              el("div", { class: "prompt-actions" }, ctl.status, ctl.btn)),
+            draft);
+        }
+
         function findingBlock(p, idx) {
           var f = p.f;
           var sev = str(f.severity), ver = str(f.verdict).toUpperCase();
@@ -1793,6 +1807,7 @@
             el("dl", { class: "details" }, rows.map(function (r) {
               return el("div", { class: "drow" }, el("dt", {}, r[0]), el("dd", {}, r[1]));
             })),
+            reviewComment(f),
             el("div", { class: "fixplan-wrap" }, fixPlan(p, idx), findingCopy(p)));
         }
 

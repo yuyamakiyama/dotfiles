@@ -92,6 +92,7 @@ const checkFinding = (f: Json, path: string): string[] => [
   ...(typeof f.line === "number" || isNonEmptyString(f.line)
     ? []
     : [`${path}.line must be a number or string`]),
+  ...(f.reviewComment === undefined ? [] : requireStrings(f, ["reviewComment"], path)),
   ...(f.flow === undefined || Array.isArray(f.flow) ? [] : [`${path}.flow must be an array`]),
   ...(f.svg === undefined || typeof f.svg === "string" ? [] : [`${path}.svg must be a string`]),
   ...checkFixOptions(f.fixOptions, `${path}.fixOptions`),

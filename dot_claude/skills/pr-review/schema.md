@@ -31,11 +31,12 @@ Render: `bun ~/.claude/skills/pr-review/scripts/render.ts <findings.json> <out.h
 | `plain` | string | Required for every non-rejected finding. 1-2 short sentences: what goes wrong for a person using the product, in everyday words, no code names. Shown as an "In plain words" line under the title; glossary terms get tooltips |
 | `context` | string, optional | |
 | `foundBy` | string[], optional | |
+| `reviewComment` | non-empty string, optional | Verbatim draft addressed to the PR/MR author. Shown with a "Copy comment" button. A PLAUSIBLE finding asks a verification question. |
 | `flow` | step[], optional | Drawn left-to-right when the row fits the frame, otherwise top-to-bottom; re-laid out on resize; 2-8 steps |
 | `svg` | string, optional | Trusted inline SVG; replaces `flow` |
 | `fixOptions` | fixOption[], optional | At least 1 item if present. Rendered as radio options under "How should F# be fixed?"; absent shows "No fix options provided" |
 
-Findings are sorted critical to low and rendered one block each in `#findings`: title, chips, flow, details list, fix plan. Neither `flow` nor `svg`: the block shows "No flow provided".
+Findings are sorted critical to low and rendered one block each in `#findings`: title, chips, flow, details list, draft comment when present, fix plan. Neither `flow` nor `svg`: the block shows "No flow provided".
 
 ## fixOptions[] item
 
