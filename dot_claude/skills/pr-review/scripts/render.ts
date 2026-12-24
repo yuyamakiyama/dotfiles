@@ -3,6 +3,9 @@ import { join } from "node:path";
 type Json = Record<string, unknown>;
 
 const SEVERITIES = ["critical", "high", "medium", "low"];
+const EVENT_KINDS = ["trigger", "fail", "result"];
+const NODE_STATUSES = ["same", "changed", "added", "removed"];
+const LIMITS = { label: 80, code: 160, path: 160, value: 200, caption: 200 };
 const FINDINGS_PLACEHOLDER = "{{FINDINGS_JSON}}";
 const TITLE_PLACEHOLDER = "{{TITLE}}";
 
@@ -84,6 +87,165 @@ const checkGlossary = (glossary: unknown): string[] => {
   ];
 };
 
+const tooLong = (value: unknown, max: number, path: string): string[] =>
+  typeof value === "string" && value.length > max ? [`${path} must be at most ${max} characters`] : [];
+
+const checkText = (obj: Json, key: string, max: number, path: string): string[] => [
+  ...requireStrings(obj, [key], path),
+  ...tooLong(obj[key], max, `${path}.${key}`),
+];
+
+const checkOptionalText = (obj: Json, key: string, max: number, path: string): string[] =>
+  obj[key] === undefined ? [] : checkText(obj, key, max, path);
+
+const checkList = (
+  value: unknown,
+  [min, max]: [number, number],
+  noun: string,
+  path: string,
+  check: (item: Json, path: string) => string[],
+): string[] =>
+  Array.isArray(value)
+    ? [
+        ...(value.length >= min && value.length <= max ? [] : [`${path} must have ${min}-${max} ${noun}`]),
+        ...value.flatMap((item: unknown, i) =>
+          isRecord(item) ? check(item, `${path}[${i}]`) : [`${path}[${i}] must be an object`],
+        ),
+      ]
+    : [`${path} must be an array`];
+
+const recordsOf = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+const checkEvent = (e: Json, path: string): string[] => [
+  ...(isCount(e.at) ? [] : [`${path}.at must be a number >= 0`]),
+  ...(e.until === undefined || (isCount(e.until) && (!isCount(e.at) || e.until > e.at))
+    ? []
+    : [`${path}.until must be a number greater than at`]),
+  ...checkText(e, "label", LIMITS.label, path),
+  ...(e.kind === undefined || (typeof e.kind === "string" && EVENT_KINDS.includes(e.kind))
+    ? []
+    : [`${path}.kind must be one of ${EVENT_KINDS.join("|")}`]),
+];
+
+const checkTimeline = (p: Json, path: string): string[] => {
+  const events = recordsOf(p.lanes).flatMap((lane) => recordsOf(lane.events));
+  return [
+    ...checkOptionalText(p, "unit", Infinity, path),
+    ...checkList(p.lanes, [1, 4], "lanes", `${path}.lanes`, (lane, lanePath) => [
+      ...checkText(lane, "label", LIMITS.label, lanePath),
+      ...checkList(lane.events, [1, 6], "events", `${lanePath}.events`, checkEvent),
+    ]),
+    ...(events.length >= 2 ? [] : [`${path}.lanes must hold at least 2 events in total`]),
+    ...(events.some((e) => e.kind === "fail") ? [] : [`${path}.lanes must hold at least one event with kind "fail"`]),
+  ];
+};
+
+const checkBranchPath = (o: Json, path: string): string[] => [
+  ...checkText(o, "when", LIMITS.path, path),
+  ...checkText(o, "outcome", LIMITS.path, path),
+  ...["taken", "expected"]
+    .filter((k) => o[k] !== undefined && typeof o[k] !== "boolean")
+    .map((k) => `${path}.${k} must be a boolean`),
+];
+
+const checkBranch = (p: Json, path: string): string[] => {
+  const paths = recordsOf(p.paths);
+  return [
+    ...checkText(p, "input", LIMITS.value, path),
+    ...checkText(p, "condition", LIMITS.code, path),
+    ...checkList(p.paths, [2, 4], "paths", `${path}.paths`, checkBranchPath),
+    ...["taken", "expected"]
+      .filter((k) => paths.filter((o) => o[k] === true).length !== 1)
+      .map((k) => `${path}.paths must have exactly one path with ${k}: true`),
+    ...(paths.some((o) => o.taken === true && o.expected === true)
+      ? [`${path}.paths: the taken and expected paths must differ`]
+      : []),
+  ];
+};
+
+const checkRecordField = (field: Json, path: string): string[] => [
+  ...requireStrings(field, ["name"], path),
+  ...["expected", "actual"].flatMap((k) =>
+    typeof field[k] === "string" ? tooLong(field[k], LIMITS.value, `${path}.${k}`) : [`${path}.${k} must be a string`],
+  ),
+];
+
+const checkRecord = (p: Json, path: string): string[] => [
+  ...checkText(p, "expectedLabel", LIMITS.label, path),
+  ...checkText(p, "actualLabel", LIMITS.label, path),
+  ...checkList(p.fields, [1, 8], "fields", `${path}.fields`, checkRecordField),
+  ...(recordsOf(p.fields).some((f) => f.expected !== f.actual)
+    ? []
+    : [`${path}.fields must have at least one field where expected and actual differ`]),
+];
+
+const PICTURE_CHECKS = new Map([
+  ["timeline", checkTimeline],
+  ["branch", checkBranch],
+  ["record", checkRecord],
+]);
+
+const checkPicture = (picture: unknown, path: string): string[] => {
+  if (picture === undefined) return [];
+  if (!isRecord(picture)) return [`${path} must be an object`];
+  const check = typeof picture.form === "string" ? PICTURE_CHECKS.get(picture.form) : undefined;
+  return check ? check(picture, path) : [`${path}.form must be one of ${[...PICTURE_CHECKS.keys()].join("|")}`];
+};
+
+const checkChangeNode = (side: "before" | "after", other: Json[]) => (node: Json, path: string): string[] => {
+  const forbidden = side === "before" ? "added" : "removed";
+  const onOther = other.some((o) => o.id === node.id);
+  const status = typeof node.status === "string" && NODE_STATUSES.includes(node.status) ? node.status : null;
+  return [
+    ...requireStrings(node, ["id"], path),
+    ...checkText(node, "label", LIMITS.label, path),
+    ...checkOptionalText(node, "code", LIMITS.code, path),
+    ...(status === null ? [`${path}.status must be one of ${NODE_STATUSES.join("|")}`] : []),
+    ...(status === forbidden ? [`${path}.status "${forbidden}" is not allowed in ${side}`] : []),
+    ...((status === "same" || status === "changed") && !onOther
+      ? [`${path}.id must exist on both sides for status "${status}"`]
+      : []),
+    ...((status === "added" || status === "removed") && status !== forbidden && onOther
+      ? [`${path}.id must not exist on the other side for status "${status}"`]
+      : []),
+  ];
+};
+
+const checkChangeSide = (map: Json, side: "before" | "after"): string[] => {
+  const path = `changeMap.${side}`;
+  const other = recordsOf(map[side === "before" ? "after" : "before"]);
+  const ids = recordsOf(map[side]).flatMap((n) => (isNonEmptyString(n.id) ? [n.id] : []));
+  const duplicates = ids.filter((id, i) => ids.indexOf(id) !== i);
+  return [
+    ...checkList(map[side], [0, 7], "nodes", path, checkChangeNode(side, other)),
+    ...(duplicates.length > 0
+      ? [`${path} ids must be unique (duplicate: ${[...new Set(duplicates)].join(", ")})`]
+      : []),
+  ];
+};
+
+const checkChangeMap = (map: unknown): string[] => {
+  if (map === undefined) return [];
+  if (!isRecord(map)) return ["changeMap must be an object"];
+  return [
+    ...checkText(map, "caption", LIMITS.caption, "changeMap"),
+    ...checkChangeSide(map, "before"),
+    ...checkChangeSide(map, "after"),
+    ...([map.before, map.after].some((side) => Array.isArray(side) && side.length >= 2)
+      ? []
+      : ["changeMap must have 2 or more nodes on at least one side"]),
+  ];
+};
+
+const checkChangeNodeRefs = (data: Json): string[] => {
+  const after = isRecord(data.changeMap) ? recordsOf(data.changeMap.after) : [];
+  return (Array.isArray(data.findings) ? data.findings : []).flatMap((f: unknown, i) =>
+    !isRecord(f) || f.changeNode === undefined || after.some((n) => n.id === f.changeNode)
+      ? []
+      : [`findings[${i}].changeNode must be the id of a changeMap.after node`],
+  );
+};
+
 const checkFinding = (f: Json, path: string): string[] => [
   ...requireStrings(f, ["id", "title", "category", "verdict", "file", "defect", "failureScenario", "fix", "plain"], path),
   ...(typeof f.severity === "string" && SEVERITIES.includes(f.severity)
@@ -96,6 +258,8 @@ const checkFinding = (f: Json, path: string): string[] => [
   ...(f.flow === undefined || Array.isArray(f.flow) ? [] : [`${path}.flow must be an array`]),
   ...(f.svg === undefined || typeof f.svg === "string" ? [] : [`${path}.svg must be a string`]),
   ...checkFixOptions(f.fixOptions, `${path}.fixOptions`),
+  ...(f.flow !== undefined && f.picture !== undefined ? [`${path} must have flow or picture, not both`] : []),
+  ...checkPicture(f.picture, `${path}.picture`),
 ];
 
 const checkExcluded = (item: Json, path: string): string[] => [
@@ -115,6 +279,8 @@ const validate = (data: unknown): string[] =>
           requireCounts(p, ["candidates", "afterDedupe", "kept", "rejected", "filteredOut"], "pipeline"),
         ),
         ...listOf(data, "findings", checkFinding),
+        ...checkChangeMap(data.changeMap),
+        ...checkChangeNodeRefs(data),
         ...listOf(data, "rejected", checkExcluded),
         ...listOf(data, "filteredOut", checkExcluded),
       ]

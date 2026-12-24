@@ -930,16 +930,13 @@
         text-align: left;
         text-decoration: none;
         white-space: normal;
-        visibility: hidden;
-        opacity: 0;
+        display: none;
         pointer-events: none;
-        transition: opacity var(--fast) var(--ease);
       }
       .term:hover [role="tooltip"],
       .term:focus-visible [role="tooltip"],
       .term.open [role="tooltip"] {
-        visibility: visible;
-        opacity: 1;
+        display: block;
       }
       .glossary {
         columns: 18rem;
@@ -965,6 +962,41 @@
       .glossary dd {
         color: var(--text-dim);
       }
+      /* pictures */
+      .pic { display: block; margin: 0 auto; font: 500 14px var(--font-mono); }
+      .pic text { fill: var(--text); dominant-baseline: central; }
+      .pic text.dim { fill: var(--text-dim); }
+      .pic text.head { font-weight: 600; }
+      .pic text.bad { fill: var(--risk); font-weight: 600; }
+      .pic text.good { fill: var(--ok); font-weight: 600; }
+      .pic text.hot { fill: var(--accent); font-weight: 600; }
+      .pic text.none { fill: var(--text-dim); font-style: italic; }
+      .pic text.struck { text-decoration: line-through; }
+      .pic .under { fill: var(--bg); }
+      .pic .box { fill: var(--node-top); stroke: var(--border-bright); stroke-width: 1.5; }
+      .pic .box.hot { stroke: var(--accent); stroke-width: 2.5; }
+      .pic .box.good { stroke: var(--ok); stroke-width: 2.5; }
+      .pic .box.bad { stroke: var(--risk); stroke-width: 2.5; }
+      .pic .box.fail { fill: var(--fail-fill); stroke: var(--risk); stroke-width: 2.5; }
+      .pic .box.dash { stroke-dasharray: 7 5; }
+      .pic .hatch { fill: url(#ve-hatch); }
+      .pic .ln { fill: none; stroke: var(--text-dim); stroke-width: 1.5; }
+      .pic .ln.arrow { marker-end: url(#ve-ah); }
+      .pic .ln.thin { stroke: var(--border-bright); stroke-width: 1; }
+      .pic .ln.hot { stroke: var(--accent); stroke-width: 2.5; }
+      .pic .ln.good { stroke: var(--ok); stroke-width: 3; stroke-dasharray: 7 5; }
+      .pic .ln.bad { stroke: var(--risk); stroke-width: 3.5; }
+      .pic .ln.moment { stroke: var(--risk); stroke-width: 2; stroke-dasharray: 4 4; }
+      .pic .mark { fill: var(--node-top); stroke: var(--text-dim); stroke-width: 1.75; }
+      .pic .mark.trigger { stroke: var(--accent); stroke-width: 2.5; }
+      .pic .mark.result { stroke: var(--risk); stroke-width: 2.5; }
+      .pic .mark.fail { fill: url(#ve-hatch); stroke: var(--risk); stroke-width: 2.5; }
+      .pic .cross { fill: none; stroke: var(--risk); stroke-width: 3.5; stroke-linecap: round; }
+      .finding h3 { scroll-margin-top: 1.5rem; }
+      .pic a.pin { cursor: pointer; }
+      .pic a.pin rect { fill: var(--bg); stroke: var(--risk); stroke-width: 2; }
+      .pic a.pin text { fill: var(--text); font-weight: 600; text-decoration: underline; }
+      .pic a.pin:hover rect, .pic a.pin:focus-visible rect { fill: var(--fail-fill); stroke-width: 3.5; }
       .err {
         padding: var(--s-5);
         color: var(--risk);
@@ -1600,7 +1632,7 @@
               })
             ];
           });
-          return svg("svg", { class: "ve-svg flow", style: "width:" + V.W + "px;max-width:none;min-width:0",
+          return svg("svg", { class: "ve-svg flow", style: "width:" + V.W + "px;max-width:none;min-width:0;margin-inline:auto",
             viewBox: "0 " + V.minY + " " + V.W + " " + V.totalH, role: "img", "aria-label": label }, drawn);
         }
 
@@ -1615,7 +1647,7 @@
         }
         function chooseFlow(steps, avail, canObserve, pad) {
           var H = canObserve ? flowLayout(steps, avail, pad) : null;
-          return H
+          return H && H.totalW <= avail
             ? { mode: "h", key: "h" + H.nodeW + "-" + H.gapW, H: H, avail: avail }
             : { mode: "v", key: "v" + Math.floor(Math.min(Math.max(avail, 200), 420)), V: flowLayoutVertical(steps, avail, pad), avail: avail };
         }
@@ -1672,6 +1704,380 @@
           btn.addEventListener("click", function () { openFlow(title, frame); });
           return figure(el("div", { class: "flow-wrap" }, btn, frame), title + ", trigger to wrong result.");
         }
+        /* ---------- pictures ---------- */
+        var PCH = 8.6, LH = 19, picN = 0, picEntries = [];
+        function stack(x, top, width, parts) {
+          return parts.filter(Boolean).reduce(function (acc, p) {
+            var max = Math.max(6, Math.floor(width / PCH));
+            var ls = p.code ? wrapCode(p.text, max) : wrap(p.text, max);
+            var y = acc.y + (p.gap || 0);
+            return {
+              y: y + ls.length * LH,
+              nodes: acc.nodes.concat(ls.map(function (l, i) {
+                return svg("text", { class: p.cls, x: x, y: y + i * LH + LH / 2 }, l);
+              }))
+            };
+          }, { y: top, nodes: [] });
+        }
+        function card(x, y, w, parts, cls, hatched, minH) {
+          var inner = stack(x + 14, y + 10, w - 24, parts);
+          var h = Math.max(minH || 0, inner.y - y + 10);
+          return {
+            h: h,
+            nodes: [
+              svg("rect", { class: "box " + (cls || ""), x: x, y: y, width: w, height: h, rx: 4 }),
+              hatched ? svg("rect", { class: "hatch", x: x + 1.5, y: y + 1.5, width: 7, height: h - 3 }) : null,
+              inner.nodes
+            ]
+          };
+        }
+        var line = function (cls, d) { return svg("path", { class: "ln " + cls, d: d }); };
+        function picSvg(w, h, name, desc, role, kids) {
+          picN += 1;
+          var id = "pic-" + picN;
+          return svg("svg", { class: "pic", width: w, height: h, viewBox: "-3 -3 " + (w + 6) + " " + (h + 6),
+              role: role, "aria-labelledby": id + "-t", "aria-describedby": id + "-d" },
+            svg("title", { id: id + "-t" }, name), svg("desc", { id: id + "-d" }, desc), kids);
+        }
+        var picWidth = function (avail, cap) { return Math.floor(clamp(avail - 6, 220, cap)); };
+
+        function labelNodes(ls, x, y, anchor, cls) {
+          var w = longestOf(ls) * PCH + 6;
+          return [
+            svg("rect", { class: "under", x: anchor === "end" ? x - w + 3 : x - 3, y: y, width: w, height: ls.length * LH }),
+            ls.map(function (l, i) {
+              return svg("text", { class: cls, x: x, y: y + i * LH + LH / 2, "text-anchor": anchor }, l);
+            })
+          ];
+        }
+        var KIND_TAG = { trigger: "▶ trigger: ", fail: "✕ fails here: ", result: "■ result: " };
+        function timelineSvg(p, name, avail) {
+          var W = picWidth(avail, 880), PAD = 10;
+          var unit = str(p.unit).trim();
+          var lanes = arr(p.lanes).filter(isObj).map(function (l) {
+            return { label: str(l.label),
+              events: arr(l.events).filter(isObj).slice().sort(function (a, b) { return a.at - b.at; }) };
+          });
+          var all = lanes.flatMap(function (l) { return l.events; });
+          var times = all.flatMap(function (e) { return e.until === undefined ? [e.at] : [e.at, e.until]; })
+            .sort(function (a, b) { return a - b; })
+            .filter(function (v, i, list) { return list.indexOf(v) === i; });
+          var first = times[0], last = times[times.length - 1];
+          var X = function (v) {
+            var share = unit ? (v - first) / (last - first || 1) : times.indexOf(v) / (times.length - 1 || 1);
+            return PAD + share * (W - 2 * PAD);
+          };
+          var when = function (e) {
+            return !unit ? "" : " (" + e.at + (e.until === undefined ? "" : " to " + e.until) + " " + unit + ")";
+          };
+          var head = stack(0, 0, W, [{ text: unit ? "Time in " + unit + ", left to right" : "Order of events, not to scale", cls: "dim" }]);
+          var axisY = head.y + 10;
+          var ends = unit ? [
+            svg("text", { class: "dim", x: 0, y: axisY + 16 }, str(first)),
+            last === first ? null : svg("text", { class: "dim", x: W, y: axisY + 16, "text-anchor": "end" }, str(last))
+          ] : [];
+          var body = lanes.reduce(function (acc, lane) {
+            var top = acc.y + 8;
+            var titleLines = wrap(lane.label, Math.floor(W / PCH));
+            var title = { y: top + 6 + titleLines.length * LH, nodes: labelNodes(titleLines, 0, top + 6, "start", "head") };
+            var rows = lane.events.reduce(function (rowAcc, e) {
+              var text = (KIND_TAG[e.kind] || "") + str(e.label) + when(e);
+              var x0 = X(e.at);
+              var after = W - x0 + 8, before = x0 + 8;
+              var need = text.length * PCH;
+              var fromStart = need <= after || (need > before && after >= before);
+              var ls = wrap(text, Math.floor((fromStart ? after : before) / PCH));
+              var y = rowAcc.y + 8;
+              var my = y + ls.length * LH + 14;
+              var kind = e.kind || "";
+              var shape = e.until !== undefined
+                ? [svg("rect", { class: "mark " + kind, x: x0, y: my - 7, width: Math.max(10, X(e.until) - x0), height: 14, rx: 2 }),
+                   line("", "M" + x0 + " " + (my - 10) + "v20M" + Math.max(x0 + 10, X(e.until)) + " " + (my - 10) + "v20")]
+                : kind === "fail"
+                  ? [svg("path", { class: "cross", d: "M" + (x0 - 7) + " " + (my - 7) + "l14 14m0 -14l-14 14" })]
+                  : kind === "trigger"
+                    ? [svg("path", { class: "mark trigger", d: "M" + (x0 - 6) + " " + (my - 8) + "L" + (x0 + 9) + " " + my + "L" + (x0 - 6) + " " + (my + 8) + "z" })]
+                    : kind === "result"
+                      ? [svg("rect", { class: "mark result", x: x0 - 7, y: my - 7, width: 14, height: 14 })]
+                      : [svg("circle", { class: "mark", cx: x0, cy: my, r: 7 })];
+              return {
+                y: my + 11,
+                nodes: rowAcc.nodes.concat(
+                  line("thin", "M0 " + my + "H" + W),
+                  line("", "M" + x0 + " " + (y + ls.length * LH) + "V" + (my - 9)),
+                  labelNodes(ls, fromStart ? x0 - 8 : x0 + 8, y, fromStart ? "start" : "end", kind === "fail" ? "bad" : ""),
+                  shape)
+              };
+            }, { y: title.y, nodes: [] });
+            return { y: rows.y, nodes: acc.nodes.concat(line("", "M0 " + top + "H" + W), title.nodes, rows.nodes) };
+          }, { y: axisY + (unit ? 26 : 10), nodes: [] });
+          var moments = all.filter(function (e) { return e.kind === "fail"; }).map(function (e) {
+            return line("moment", "M" + X(e.at) + " " + (axisY + (unit ? 26 : 6)) + "V" + body.y);
+          });
+          var desc = (unit ? "Time in " + unit + ". " : "Order of events, not to scale. ") + lanes.map(function (l) {
+            return l.label + ": " + l.events.map(function (e) {
+              return (KIND_TAG[e.kind] || "") + e.label + (unit ? when(e)
+                : " (step " + (times.indexOf(e.at) + 1) + (e.until === undefined ? "" : " to " + (times.indexOf(e.until) + 1)) + ")");
+            }).join("; ");
+          }).join(". ");
+          return picSvg(W, body.y, name, desc, "img",
+            [moments, head.nodes, line("arrow", "M0 " + axisY + "H" + W), ends, body.nodes]);
+        }
+
+        function branchSvg(p, name, avail) {
+          var paths = arr(p.paths).filter(isObj);
+          var n = paths.length, GAP = 16;
+          var wide = avail - 6 >= n * 190 + (n - 1) * GAP;
+          var W = picWidth(avail, 920);
+          var topW = wide ? Math.min(W, 560) : W;
+          var topX = (W - topW) / 2;
+          var input = card(topX, 0, topW, [{ text: "Input", cls: "dim" }, { text: str(p.input), cls: "head" }], "hot");
+          var condY = input.h + 26;
+          var cond = card(topX, condY, topW, [{ text: "Condition checked", cls: "dim" }, { text: str(p.condition), cls: "", code: true }]);
+          var bottom = condY + cond.h;
+          var look = function (o) {
+            return o.taken === true
+              ? { line: "bad", box: "fail", tag: "✕ Path taken", cls: "bad", hatched: true, rank: 2 }
+              : o.expected === true
+                ? { line: "good", box: "good dash", tag: "✓ Expected, not taken", cls: "good", rank: 1 }
+                : { line: "", box: "", tag: "Other path", cls: "dim", rank: 0 };
+          };
+          var parts = function (o) {
+            var l = look(o);
+            return [{ text: l.tag, cls: l.cls }, { text: "when " + str(o.when), cls: "dim", gap: 4 },
+              { text: "→ " + str(o.outcome), cls: "head", gap: 4 }];
+          };
+          var colW = (W - (n - 1) * GAP) / n;
+          var indent = 16 * n + 12;
+          var rowH = wide ? paths.reduce(function (a, o) { return Math.max(a, card(0, 0, colW, parts(o)).h); }, 0) : 0;
+          var placed = paths.reduce(function (acc, o, i) {
+            var x = wide ? i * (colW + GAP) : indent;
+            var y = wide ? bottom + 48 : acc.y + 14;
+            var c = card(x, y, wide ? colW : W - indent, parts(o), look(o).box, look(o).hatched, rowH);
+            var fromX = topX + topW * (i + 1) / (n + 1);
+            var spine = 10 + (n - 1 - i) * 16;
+            var d = wide
+              ? "M" + fromX + " " + bottom + "C" + fromX + " " + (bottom + 30) + " " + (x + colW / 2) + " " + (y - 30) + " " + (x + colW / 2) + " " + y
+              : "M" + spine + " " + bottom + "V" + (y + 20) + "H" + x;
+            return { y: y + c.h, links: acc.links.concat({ rank: look(o).rank, node: line("arrow " + look(o).line, d) }),
+              cards: acc.cards.concat(c.nodes) };
+          }, { y: bottom, links: [], cards: [] });
+          var links = placed.links.slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (l) { return l.node; });
+          var desc = "Input " + str(p.input) + ". Condition " + str(p.condition) + ". " + paths.map(function (o) {
+            return look(o).tag.replace(/^[✕✓] /, "") + ": when " + str(o.when) + ", " + str(o.outcome);
+          }).join(". ");
+          return picSvg(W, placed.y, name, desc, "img", [
+            line("arrow", "M" + (W / 2) + " " + input.h + "V" + condY), input.nodes, cond.nodes, links, placed.cards]);
+        }
+
+        function recordSvg(p, name, avail) {
+          var fields = arr(p.fields).filter(isObj);
+          var wide = avail >= 560;
+          var W = picWidth(avail, 920);
+          var good = "✓ " + str(p.expectedLabel), bad = "✕ " + str(p.actualLabel);
+          var norm = function (s) { return s.replace(/\s+/g, " ").trim(); };
+          var value = function (field, key, gap) {
+            var v = str(field[key]);
+            var invisible = field.expected !== field.actual && norm(str(field.expected)) === norm(str(field.actual));
+            return v === "" ? { text: "(empty)", cls: "none", gap: gap }
+              : { text: invisible ? v.replace(/ /g, "␣").replace(/\n/g, "⏎").replace(/\t/g, "⇥") : v, cls: "", gap: gap };
+          };
+          var mark = function (field) {
+            return field.expected !== field.actual ? { text: "≠ differs", cls: "bad" } : { text: "= same", cls: "dim" };
+          };
+          var nameW = Math.floor(W * 0.22), colW = (W - nameW - 24) / 2;
+          var expX = nameW + 12, actX = expX + colW + 12;
+          var headE = stack(expX + 14, 0, colW - 24, [{ text: good, cls: "good" }]);
+          var headA = stack(actX + 14, 0, colW - 24, [{ text: bad, cls: "bad" }]);
+          var body = fields.reduce(function (acc, field) {
+            var differs = field.expected !== field.actual;
+            var top = acc.y + 12;
+            var label = stack(0, top + 10, wide ? nameW : W, [{ text: str(field.name), cls: "head", code: true }, mark(field)]);
+            var rule = line("thin", "M0 " + (acc.y + 6) + "H" + W);
+            if (wide) {
+              var cell = function (x, key, cls, hatched, h) {
+                return differs ? card(x, top, colW, [value(field, key)], cls, hatched, h)
+                  : (function (s) { return { h: s.y - top + 10, nodes: s.nodes }; })(
+                      stack(x + 14, top + 10, colW - 24, [Object.assign(value(field, key), { cls: "dim" })]));
+              };
+              var h = Math.max(label.y - top + 10, cell(expX, "expected").h, cell(actX, "actual").h);
+              return { y: top + h, nodes: acc.nodes.concat(rule, label.nodes,
+                cell(expX, "expected", "good dash", false, h).nodes, cell(actX, "actual", "fail", true, h).nodes) };
+            }
+            if (!differs) {
+              var both = stack(14, label.y + 4, W - 24, [Object.assign(value(field, "expected"), { cls: "dim" })]);
+              return { y: both.y + 6, nodes: acc.nodes.concat(rule, label.nodes, both.nodes) };
+            }
+            var e = card(0, label.y + 6, W, [{ text: good, cls: "good" }, value(field, "expected", 2)], "good dash");
+            var a = card(0, label.y + 14 + e.h, W, [{ text: bad, cls: "bad" }, value(field, "actual", 2)], "fail", true);
+            return { y: label.y + 14 + e.h + a.h, nodes: acc.nodes.concat(rule, label.nodes, e.nodes, a.nodes) };
+          }, { y: wide ? Math.max(headE.y, headA.y) : 0, nodes: [] });
+          var desc = fields.map(function (field) {
+            return str(field.name) + (field.expected !== field.actual
+              ? " differs: " + str(p.expectedLabel) + " " + (str(field.expected) || "(empty)") + ", " +
+                str(p.actualLabel) + " " + (str(field.actual) || "(empty)")
+              : " is the same: " + (str(field.expected) || "(empty)"));
+          }).join(". ");
+          return picSvg(W, body.y, name, desc, "img", [wide ? [headE.nodes, headA.nodes] : null, body.nodes]);
+        }
+
+        function lcsLength(a, b) {
+          return a.reduce(function (prev, x) {
+            return b.reduce(function (row, y, j) {
+              return row.concat(x.id === y.id ? prev[j] + 1 : Math.max(row[j], prev[j + 1]));
+            }, [0]);
+          }, b.map(function () { return 0; }).concat(0))[b.length];
+        }
+        function alignSteps(before, after) {
+          if (!before.length) return after.map(function (a) { return { a: a }; });
+          if (!after.length) return before.map(function (b) { return { b: b }; });
+          var b = before[0], a = after[0];
+          var has = function (list, node) { return list.some(function (x) { return x.id === node.id; }); };
+          if (b.id === a.id) return [{ b: b, a: a }].concat(alignSteps(before.slice(1), after.slice(1)));
+          var takeBefore = !has(after, b) ||
+            (has(before, a) && lcsLength(before.slice(1), after) >= lcsLength(before, after.slice(1)));
+          return takeBefore
+            ? [{ b: b }].concat(alignSteps(before.slice(1), after))
+            : [{ a: a }].concat(alignSteps(before, after.slice(1)));
+        }
+        var STATUS_TAG = { changed: "~ changed", added: "+ added", removed: "− removed", moved: "↕ moved" };
+        var STATUS_BOX = { changed: "hot", added: "good", removed: "dash", moved: "hot dash" };
+        function changeSvg(map, name, avail) {
+          var before = arr(map.before).filter(isObj), after = arr(map.after).filter(isObj);
+          var wide = avail >= 560;
+          var W = picWidth(avail, 920);
+          var colW = wide ? (W - 32) / 2 : W;
+          var rows = alignSteps(before, after);
+          var status = function (row, node) {
+            var other = node === row.a ? before : after;
+            var paired = row.a && row.b;
+            return !paired && other.some(function (x) { return x.id === node.id; }) ? "moved"
+              : node.status === "same" && paired && (node === row.a ? row.b : row.a).status === "changed" ? "changed"
+              : node.status;
+          };
+          var pinsFor = function (node) {
+            return plans.map(function (p, i) { return { f: p.f, i: i }; })
+              .filter(function (x) { return x.f.changeNode === node.id; });
+          };
+          var step = function (row, node, x, y, side, minH) {
+            var s = status(row, node);
+            var isAfter = node === row.a;
+            var pins = isAfter ? pinsFor(node) : [];
+            var tag = [side, STATUS_TAG[s], s === "moved" && node.status === "changed" ? STATUS_TAG.changed : ""].filter(Boolean).join(" · ");
+            var parts = [
+              tag ? { text: tag, cls: s === "added" ? "good" : s === "changed" || s === "moved" ? "hot" : "dim" } : null,
+              { text: str(node.label), cls: s === "removed" ? "dim struck" : "head", gap: tag ? 2 : 0 },
+              str(node.code) ? { text: str(node.code), cls: s === "removed" ? "dim struck" : "dim", code: true, gap: 2 } : null
+            ];
+            var content = stack(x + 14, y + 10, colW - 24, parts);
+            var placed = pins.reduce(function (acc, pin) {
+              var id = trunc(str(pin.f.id), Math.max(4, Math.floor((colW - 60) / PCH)));
+              var w = Math.ceil((id.length + 2) * PCH) + 16;
+              var wraps = acc.x > 0 && acc.x + w > colW - 24;
+              var px = wraps ? 0 : acc.x, py = wraps ? acc.y + 30 : acc.y;
+              return { x: px + w + 8, y: py, nodes: acc.nodes.concat(
+                svg("a", { class: "pin", href: "#finding-h-" + pin.i,
+                    "aria-label": "Finding " + str(pin.f.id) + ": " + str(pin.f.title) + ". Go to finding." },
+                  svg("rect", { x: x + 14 + px, y: content.y + 6 + py, width: w, height: 25, rx: 12 }),
+                  svg("text", { x: x + 14 + px + w / 2, y: content.y + 6 + py + 13, "text-anchor": "middle" }, "⚑ " + id))) };
+            }, { x: 0, y: 0, nodes: [] });
+            var h = Math.max(minH || 0, content.y - y + 10 + (pins.length ? placed.y + 33 : 0));
+            return {
+              h: h,
+              nodes: [
+                svg("rect", { class: "box " + (STATUS_BOX[s] || ""), x: x, y: y, width: colW, height: h, rx: 4 }),
+                pins.length ? svg("rect", { class: "hatch", x: x + 1.5, y: y + 1.5, width: 7, height: h - 3 }) : null,
+                content.nodes, placed.nodes
+              ]
+            };
+          };
+          var absent = !before.length ? "Nothing here before" : !after.length ? "Removed" : null;
+          var note = function (x, y) {
+            return svg("text", { class: "none", x: x, y: y, "text-anchor": "middle" }, absent);
+          };
+          var drawn;
+          if (wide) {
+            var afterX = colW + 32;
+            var headY = LH / 2;
+            drawn = rows.reduce(function (acc, row) {
+              var y = acc.y + 24;
+              var h = Math.max(row.b ? step(row, row.b, 0, y).h : 0, row.a ? step(row, row.a, afterX, y).h : 0);
+              var link = function (node, x, prevBottom) {
+                return node && prevBottom !== null ? line("arrow", "M" + (x + colW / 2) + " " + prevBottom + "V" + y) : null;
+              };
+              return {
+                y: y + h,
+                b: row.b ? y + h : acc.b,
+                a: row.a ? y + h : acc.a,
+                nodes: acc.nodes.concat(
+                  link(row.b, 0, acc.b), link(row.a, afterX, acc.a),
+                  row.b ? step(row, row.b, 0, y, "", h).nodes : [],
+                  row.a ? step(row, row.a, afterX, y, "", h).nodes : [],
+                  row.a && row.b && status(row, row.a) === "changed"
+                    ? line("arrow hot", "M" + colW + " " + (y + h / 2) + "H" + afterX) : [])
+              };
+            }, { y: LH, b: null, a: null, nodes: [
+              svg("text", { class: "head", x: 0, y: headY }, "Before"),
+              svg("text", { class: "head", x: afterX, y: headY }, "After")
+            ] });
+            if (absent) drawn.nodes.push(note((before.length ? afterX : 0) + colW / 2, LH + 24 + LH));
+          } else {
+            drawn = rows.reduce(function (acc, row, i) {
+              var y = acc.y + (i ? 24 : 0);
+              var arrow = i && (!after.length || (row.a && rows[i - 1].a)) ? line("arrow", "M" + (W / 2) + " " + acc.y + "V" + y) : null;
+              var changed = row.a && row.b && status(row, row.a) === "changed";
+              var old = changed ? step(row, row.b, 0, y, "before") : null;
+              var mainY = old ? y + old.h + 6 : y;
+              var node = row.a || row.b;
+              var side = changed ? "after" : !(row.a && row.b) ? (row.a ? "after" : "before") : "";
+              var now = step(row, node, 0, mainY, side);
+              return { y: mainY + now.h, nodes: acc.nodes.concat(arrow, old ? old.nodes : [], now.nodes) };
+            }, { y: before.length ? 0 : LH + 12, nodes: before.length ? [] : [note(W / 2, LH / 2)] });
+            if (!after.length) drawn = { y: drawn.y + 12 + LH, nodes: drawn.nodes.concat(note(W / 2, drawn.y + 12 + LH / 2)) };
+          }
+          var say = function (nodes) {
+            return nodes.map(function (node) {
+              var pins = nodes === after ? pinsFor(node).map(function (x) { return str(x.f.id); }) : [];
+              return str(node.label) + (node.code ? " " + node.code : "") +
+                (node.status === "same" ? "" : " (" + node.status + ")") +
+                (pins.length ? " (findings " + pins.join(", ") + ")" : "");
+            }).join(", then ");
+          };
+          return picSvg(W, drawn.y, name,
+            "Before: " + (say(before) || "nothing here") + ". After: " + (say(after) || "removed") + ".", "group", drawn.nodes);
+        }
+
+        function picFrame(data, name, draw) {
+          var frame = el("div", { class: "frame" });
+          picEntries.push({ frame: frame, key: null, draw: function (avail) { return draw(data, name, avail); } });
+          return frame;
+        }
+        function drawPic(entry) {
+          var avail = Math.floor(frameAvail(entry.frame));
+          if (avail <= 0 || avail === entry.key) return;
+          entry.key = avail;
+          var focused = entry.frame.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
+          entry.frame.textContent = "";
+          entry.frame.appendChild(entry.draw(avail));
+          var again = focused ? entry.frame.querySelector('a[href="' + focused + '"]') : null;
+          if (again) again.focus({ preventScroll: true });
+        }
+        var PICTURES = {
+          timeline: { draw: timelineSvg, title: "Timeline", caption: ", when each step ran and where it failed." },
+          branch: { draw: branchSvg, title: "Branches", caption: ", the path taken against the path expected." },
+          record: { draw: recordSvg, title: "Record", caption: ", expected values against actual values." }
+        };
+        function pictureFigure(f) {
+          var form = PICTURES[f.picture.form];
+          var name = form.title + " for " + str(f.id);
+          return figure(picFrame(f.picture, name, form.draw), name + form.caption);
+        }
+        function changeSection() {
+          if (!isObj(D.changeMap)) return null;
+          return section("change", "The change", "Before and after",
+            figure(picFrame(D.changeMap, "What the change does, before and after", changeSvg), str(D.changeMap.caption)));
+        }
+
         /* ---------- findings ---------- */
         function optionsOf(f) {
           var list = arr(f.fixOptions).filter(isObj).filter(function (o) { return str(o.id) !== ""; });
@@ -1803,7 +2209,8 @@
               chip(ver === "CONFIRMED" ? "ok" : ver === "PLAUSIBLE" ? "warn" : "info", ver),
               str(f.category) ? el("span", { class: "tag" }, str(f.category)) : null,
               el("code", { class: "tag" }, str(f.file) + ":" + str(f.line))),
-            flowFigure(f),
+            isObj(f.picture) && PICTURES.hasOwnProperty(f.picture.form) && !str(f.svg).trim()
+              ? pictureFigure(f) : flowFigure(f),
             el("dl", { class: "details" }, rows.map(function (r) {
               return el("div", { class: "drow" }, el("dt", {}, r[0]), el("dd", {}, r[1]));
             })),
@@ -1856,7 +2263,7 @@
         }
 
         /* ---------- assemble ---------- */
-        var parts = [pageHeader(), nextAction(), plainPanel(), glossarySection(), numbers()]
+        var parts = [pageHeader(), nextAction(), plainPanel(), changeSection(), glossarySection(), numbers()]
           .concat(hasFindings ? [charts()] : [])
           .concat([funnel(), hasFindings ? findingsSection() : noFindings(), rejectedSection(), filteredSection()])
           .filter(function (node) { return node !== null; });
@@ -1867,9 +2274,17 @@
         document.addEventListener("click", function (e) {
           var term = e.target instanceof Element ? e.target.closest(".term") : null;
           closeTerms(term);
+          var pin = e.target instanceof Element ? e.target.closest("a.pin") : null;
+          if (pin !== null) {
+            e.preventDefault();
+            var heading = document.getElementById(pin.getAttribute("href").slice(1));
+            heading.setAttribute("tabindex", "-1");
+            heading.scrollIntoView({ block: "start" });
+            heading.focus({ preventScroll: true });
+          }
           if (term === null) return;
-          placeTip(term);
           term.classList.toggle("open");
+          placeTip(term);
         });
         document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeTerms(null); });
         ["mouseover", "focusin"].forEach(function (type) {
@@ -1879,13 +2294,14 @@
           });
         });
         flowEntries.forEach(drawFlow);
+        picEntries.forEach(drawPic);
         if (typeof ResizeObserver === "function") {
           var flowTimer = null;
           var ro = new ResizeObserver(function () {
             if (flowTimer !== null) clearTimeout(flowTimer);
-            flowTimer = setTimeout(function () { flowEntries.forEach(drawFlow); }, 80);
+            flowTimer = setTimeout(function () { flowEntries.forEach(drawFlow); picEntries.forEach(drawPic); }, 80);
           });
-          flowEntries.forEach(function (e) { ro.observe(e.frame); });
+          flowEntries.concat(picEntries).forEach(function (e) { ro.observe(e.frame); });
         }
         var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (!still && "IntersectionObserver" in window) {

@@ -16,6 +16,7 @@ Render: `bun ~/.claude/skills/pr-review/scripts/render.ts <findings.json> <out.h
 | `stats` | object, optional | Ignored if present. The KPI strip is derived from the data: total = `findings.length`; critical + high = findings with those severities; files affected = distinct `findings[].file`; confirmation = `pipeline.kept` of `kept + rejected` |
 | `findings[]` | array | Empty array renders the "No findings" panel in `#findings` (no Charts, no Fix prompt) |
 | `rejected[]`, `filteredOut[]` | array | Collapsed lists |
+| `changeMap` | object, optional | Before and after picture of what the change does, shown between the "In plain words" panel and the glossary. Absent shows nothing |
 
 ## findings[] item
 
@@ -32,11 +33,36 @@ Render: `bun ~/.claude/skills/pr-review/scripts/render.ts <findings.json> <out.h
 | `context` | string, optional | |
 | `foundBy` | string[], optional | |
 | `reviewComment` | non-empty string, optional | Verbatim draft addressed to the PR/MR author. Shown with a "Copy comment" button. A PLAUSIBLE finding asks a verification question. |
+| `picture` | object, optional | Replaces `flow` when another form shows the bug better; a finding has one or the other, never both |
+| `changeNode` | string, optional | `id` of the `changeMap.after` node where the bug happens; when it sits between two steps, the step where the wrong result first appears. The finding id is pinned there and links to the finding |
 | `flow` | step[], optional | Drawn left-to-right when the row fits the frame, otherwise top-to-bottom; re-laid out on resize; 2-8 steps |
 | `svg` | string, optional | Trusted inline SVG; replaces `flow` |
 | `fixOptions` | fixOption[], optional | At least 1 item if present. Rendered as radio options under "How should F# be fixed?"; absent shows "No fix options provided" |
 
-Findings are sorted critical to low and rendered one block each in `#findings`: title, chips, flow, details list, draft comment when present, fix plan. Neither `flow` nor `svg`: the block shows "No flow provided".
+Findings are sorted critical to low and rendered one block each in `#findings`: title, chips, flow or picture, details list, draft comment when present, fix plan. None of `flow`, `picture` or `svg`: the block shows "No flow provided".
+
+## picture
+
+Pick the form that fits the bug; use `flow` for anything else. All text is rendered as text, never HTML. `svg`, when present, wins over `picture`.
+
+| `form` | Use for | Fields |
+| --- | --- | --- |
+| `timeline` | Races, ordering, stale results | `unit?`, `lanes` (1-4): `{ label, events (1-6): { at, until?, label, kind? } }`. At least 2 events in total. `at` and `until` are numbers >= 0, `until` > `at`. `kind` is `trigger`, `fail` or `result`; at least one `fail`. Without `unit`, events are spaced by order and the axis reads "Order of events, not to scale" |
+| `branch` | Wrong or missing condition | `input` (the concrete value from the failure scenario), `condition` (real code), `paths` (2-4): `{ when, outcome, taken?, expected? }`. Exactly one `taken: true` and exactly one `expected: true`, on different paths |
+| `record` | Wrong, lost or changed data | `expectedLabel`, `actualLabel`, `fields` (1-8): `{ name, expected, actual }`, all strings (`expected` and `actual` may be empty). At least one field differs; differing fields are marked |
+
+## changeMap
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `caption` | string | Figure caption |
+| `before`, `after` | node[] | 0-7 nodes each, in the order the code runs, 2 or more on at least one side. An empty `before` shows "Nothing here before", an empty `after` shows "Removed" |
+| node `id` | string | Unique within its side; the same step has the same `id` on both sides |
+| node `label` | string | Short step name |
+| node `code` | string, optional | Real code, monospace |
+| node `status` | `same` \| `changed` \| `added` \| `removed` | `added` only in `after`, `removed` only in `before`, neither `id` appears on the other side. A `same` or `changed` id exists on both |
+
+Text limits (characters): labels (event, lane, node, `expectedLabel`, `actualLabel`) 80; `code` and `condition` 160; `when` and `outcome` 160; `input`, `expected` and `actual` 200; `caption` 200. Lengths count UTF-16 units (JavaScript string length). Revu's own reports also cap ids, `unit` and record field names at 80 and need non-empty `expected` and `actual`; `render.ts` does not enforce these.
 
 ## fixOptions[] item
 
