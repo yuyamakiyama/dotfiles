@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Explainer</title>
+<style>
+  :root { --bg: #11151c; --panel: #1a212c; --line: #3a475a; --ink: #f2ede3; --muted: #8b96a8; --accent: #ffb547; --accent-2: #5fd4c4; --bad: #ff6b6b; --serif: ui-serif, "New York", Georgia, serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: radial-gradient(circle at 85% 0%, #24303f 0, var(--bg) 55%); color: var(--ink); font-family: var(--serif); }
+  #progress { position: absolute; top: 40px; left: 96px; right: 96px; display: flex; gap: 12px; }
+  .phase { flex: 1; font: 28px var(--mono); color: var(--muted); }
+  .phase i { display: block; height: 8px; margin-bottom: 12px; background: var(--line); }
+  .phase b { display: block; height: 100%; background: var(--accent); }
+  .phase.active { color: var(--ink); }
+  #label { position: absolute; top: 140px; left: 96px; right: 96px; display: flex; align-items: baseline; gap: 36px; white-space: nowrap; }
+  #title { font-size: 60px; font-weight: 600; }
+  #note { font-size: 36px; }
+  #source { margin-left: auto; font: 28px var(--mono); color: var(--muted); }
+  #label :empty { display: none; }
+  #picture { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  #picture text { fill: var(--ink); font: 32px var(--mono); text-anchor: middle; dominant-baseline: central; }
+  #picture text.muted { fill: var(--muted); font-size: 28px; }
+  #picture text.big { font: 56px var(--serif); }
+  #picture text.start { text-anchor: start; }
+  #picture text.end { text-anchor: end; }
+  .edge { stroke: var(--line); stroke-width: 8; fill: none; }
+  .grid { stroke: var(--line); stroke-width: 2; }
+  .node { fill: var(--panel); stroke: var(--accent-2); stroke-width: 6; }
+  .node.hot { fill: #24574f; }
+  .pill { fill: var(--panel); stroke: var(--muted); stroke-width: 3; }
+  .fill { fill: var(--accent-2); }
+  .track { fill: var(--panel); }
+  .series { stroke: var(--accent-2); stroke-width: 8; fill: none; }
+  .card { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 8px 10px; border-radius: 24px; background: var(--accent); color: var(--bg); font: 30px/1.2 var(--mono); text-align: center; }
+  .card b { font-size: 36px; }
+  .card span { white-space: pre-line; }
+</style>
+</head>
+<body>
+<nav id="progress"></nav>
+<header id="label"><b id="title"></b><span id="note"></span><span id="source"></span></header>
+<svg id="picture" viewBox="0 0 1920 1080"></svg>
+
+<script src="visuals.js"></script>
+<script>
+  if (!window.VISUALS) throw new Error("visuals.js is missing: copy assets/visuals.js next to index.html");
+
+  // ---- Edit from here: the demo. All numbers and names are example data. ----
+  const main = card("fix #42");
+  const twin = card("fix #42");
+
+  // One entry per scene id. Consecutive scenes with one `stage` share a progress segment; a scene
+  // without `stage` gets none. `build` draws into layer g once and returns draw(p) plus `steps`,
+  // the example's timed changes: `at` is a fraction of the narration, and a step keeps whatever
+  // it does not set. `box: null` hides the card; `twin` shows a second one for a comparison.
+  const SCENES = {
+    send: { note: "One small fix, from laptop to main", source: "example data", build: (g) => {
+      const spots = { dev: { x: 330, y: 580, label: "your laptop" }, host: { x: 960, y: 580, label: "git host" }, ci: { x: 1590, y: 580, label: "CI runner" } };
+      const graph = nodeGraph(g, spots, [["dev", "host"], ["host", "ci"]], 170);
+      return {
+        draw: (p) => {
+          graph.draw(during(p, 0, 0.35));
+          graph.highlight(p < 0.45 ? "dev" : p < 0.75 ? "host" : "ci");
+        },
+        steps: [
+          { at: 0, box: around(330, 580, 270, 130), detail: "rounding bug" },
+          { at: 0.4, box: around(960, 580, 270, 130), detail: "pushed" },
+          { at: 0.7, box: around(1590, 580, 270, 130) },
+        ],
+      };
+    } },
+
+    branch: { stage: "Commit", note: "The fix lives on its own branch", source: "example data", build: (g) => {
+      const graph = commitGraph(g, [
+        { id: "a", x: 360, y: 760, label: "9c1e" },
+        { id: "b", x: 760, y: 760, label: "4f0a", parents: ["a"] },
+        { id: "c", x: 1560, y: 760, label: "77bd", parents: ["b"] },
+        { id: "fix", x: 1160, y: 480, label: "fix #42", parents: ["b"], color: "var(--accent)" },
+      ], [{ name: "main", at: "c" }, { name: "fix/rounding", at: "fix" }], 56);
+      return { draw: (p) => graph.draw(mix(0.75, 1, during(p, 0.15, 0.5))), steps: [{ at: 0, box: null }] };
+    } },
+
+    check: { stage: "Check", note: "A failing test sends it back", source: "example data · ci.yml", build: (g) => {
+      const tests = gate(g, { x: 960, y: 540, lines: ["tests", "pass?"], from: { x: 260, y: 540 }, pass: { x: 1600, y: 540 }, bounce: { x: 340, y: 850 } });
+      const { wait, pass, bounce, from } = tests.spots;
+      return {
+        draw: (p) => {
+          tests.draw(during(p, 0, 0.2));
+          tests.result(p < 0.3 ? undefined : p >= 0.7);
+        },
+        steps: [
+          { at: 0, box: around(from.x, from.y, 260, 130), detail: "1 commit" },
+          { at: 0.15, box: around(wait.x, wait.y, 260, 130) },
+          { at: 0.35, box: around(bounce.x, bounce.y, 280, 130), detail: "1 test fails" },
+          { at: 0.55, box: around(wait.x, wait.y, 260, 130), detail: "fixed" },
+          { at: 0.75, box: around(pass.x, pass.y, 260, 130), detail: "tests pass" },
+        ],
+      };
+    } },
+
+    slow: { stage: "Check", note: "Browser tests take most of the time", source: "example data", build: (g) => {
+      const chart = barChart(g, { x: 580, y: 380, w: 880, h: 480 }, [
+        { label: "install dependencies", value: 45, at: 0.1 },
+        { label: "type check", value: 30, at: 0.25 },
+        { label: "unit tests", value: 60, at: 0.4 },
+        { label: "browser tests", value: 210, at: 0.6, color: "var(--accent)" },
+      ], { max: 240, unit: "s", title: "time per CI step", horizontal: true });
+      return { draw: (p) => chart.draw(p), steps: [{ at: 0, box: around(1720, 420, 260, 130), detail: "passed" }] };
+    } },
+
+    merge: { stage: "Merge", note: "Two ways to land the same change", source: "example data", build: (g) => {
+      svg(g, "line", { x1: 960, x2: 960, y1: 440, y2: 920, class: "grid" });
+      svg(g, "text", { x: 480, y: 450, class: "big" }, "merge commit");
+      svg(g, "text", { x: 1440, y: 450, class: "big" }, "squash");
+      const history = (x) => [{ id: "a", x, y: 800 }, { id: "b", x: x + 250, y: 800, parents: ["a"] }, { id: "fix", x: x + 390, y: 620, label: "fix #42", parents: ["b"], color: "var(--accent)" }];
+      const merged = commitGraph(g, [...history(170), { id: "m", x: 800, y: 800, label: "two parents", parents: ["b", "fix"] }]);
+      const squashed = commitGraph(g, [...history(1130), { id: "s", x: 1760, y: 800, label: "one parent", parents: ["b"], color: "var(--accent)" }]);
+      return {
+        draw: (p) => [merged, squashed].forEach((graph) => graph.draw(during(p, 0, 0.5))),
+        steps: [
+          { at: 0, box: around(960, 320, 280, 130), detail: "approved" },
+          { at: 0.3, box: around(480, 320, 280, 130), detail: "history kept", twin: { box: around(1440, 320, 280, 130), detail: "one commit" } },
+        ],
+      };
+    } },
+
+    live: { note: "It ships with the next release", source: "example data", build: (g) => {
+      const ours = 63;
+      const grid = dotGrid(g, { x: 322, y: 430, gap: 58 }, { count: 138, cols: 23, keep: [ours], r: 20 });
+      grid.dot(ours).style.fill = "var(--accent)";
+      const name = svg(g, "text", { x: 960, y: 890, class: "big" });
+      const leader = path(g, `M${grid.at(ours).x} ${grid.at(ours).y + 26}L960 850`, "series");
+      return {
+        draw: (p) => {
+          grid.draw(during(p, 0.2, 0.7));
+          stroke(leader, during(p, 0.5, 0.75));
+          name.textContent = p < 0.6 ? "138 changes in this release" : "fix #42 is live";
+        },
+        steps: [{ at: 0, box: null, twin: null }],
+      };
+    } },
+  };
+
+  // How the example moves between steps. Draw your own here to replace the card.
+  play(SCENES, (from, to, m) => {
+    showCard(main, from, to, m);
+    const split = (step, other) => step.twin ?? (other.twin ? { box: step.box, detail: step.detail } : null);
+    showCard(twin, split(from, to), split(to, from) && { ...split(to, from), at: to.at }, m);
+  });
+  // ---- Edit to here. ----
+</script>
+</body>
+</html>
