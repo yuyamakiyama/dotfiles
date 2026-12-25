@@ -9,7 +9,7 @@ curated="${CHEZMOI_SOURCE_DIR:-$(chezmoi source-path)}/dot_config/orca/settings.
 current="$(sqlite3 "$db" "SELECT payload FROM profile_state_documents WHERE domain = 'settings'")"
 [ -n "$current" ] || exit 0
 
-merged="$(jq -c -n --argjson cur "$current" --slurpfile new "$curated" '$cur + $new[0]')"
+merged="$(jq -c -n --argjson cur "$current" --slurpfile new "$curated" '$cur * $new[0]')"
 
 if [ "$(jq -S -c . <<<"$current")" = "$(jq -S -c . <<<"$merged")" ]; then
   exit 0
